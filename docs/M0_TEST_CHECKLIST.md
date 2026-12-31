@@ -7,7 +7,7 @@
   - Automated unit tests: **PASS (45/45)**
   - Dependency & manifest privacy audits: **PASS**
   - Static logging & dead-handler audit: **PASS**
-  - Android Lint (`lintDebug`): **FAIL (`:app:lintDebug` has 1 error, 43 warnings)** — see [Audit Findings](#audit-findings)
+  - Android Lint (`lintDebug`): **PASS (`:app:lintDebug`: 0 errors, 42 warnings after `fix/m0-lint-and-privacy`)** — see [Audit Findings](#audit-findings)
   - Real-device verification: **NEEDS USER TEST** (not yet run on physical Android hardware)
 
 > **Rule 4 reminder:** Nothing requiring real Android hardware is marked done below. Every manual check is explicitly marked **`NEEDS USER TEST`**. Move to Milestone 1 only after real-device testing completes and blocking findings are resolved.
@@ -77,7 +77,7 @@ Result: **PASS**
 
 ### 1.5 Android Lint (`gradle lintDebug --console=plain`)
 
-Result: **FAIL** (`:app:lintDebug` exited with 1 error, 43 warnings)
+Result: **PASS** (re-run after `fix/m0-lint-and-privacy`: `:app:lintDebug` exited 0 with **0 errors, 42 warnings**)
 
 | Module | Errors | Warnings | Summary |
 | --- | ---: | ---: | --- |
@@ -93,10 +93,10 @@ Result: **FAIL** (`:app:lintDebug` exited with 1 error, 43 warnings)
 
 | ID | Severity | Status | Location | Finding & Recommended Fix |
 | --- | --- | --- | --- | --- |
-| **BUG-01** | **High (CI / lint blocker)** | Open | `app/src/main/res/values/strings.xml:4` | **`StringFormatInvalid` lint error breaks `lintDebug`.** `<string name="free_local_badge">100% free · No ads · No subscriptions · Local only</string>` contains `% f`, which Lint flags as an invalid format specifier. Compose renders it without `String.format` args so it won't crash at runtime, but `:app:lintDebug` fails. **Fix (`:app` owner):** Add `formatted="false"` to the `<string>` element. |
+| **BUG-01** | **High (CI / lint blocker)** | Fixed (`fix/m0-lint-and-privacy`) | `app/src/main/res/values/strings.xml:4` | **`StringFormatInvalid` lint error breaks `lintDebug`.** `<string name="free_local_badge">100% free · No ads · No subscriptions · Local only</string>` contains `% f`, which Lint flags as an invalid format specifier. Compose renders it without `String.format` args so it won't crash at runtime, but `:app:lintDebug` fails. **Fix applied:** Added `formatted="false"`. |
 | **BUG-02** | **Medium (UX / permission edge case)** | Open | `app/src/main/java/com/pocketpilot/app/ui/screens/TabletScreen.kt:58-62`, `core-hid/src/main/java/com/pocketpilot/core/hid/HidCapabilityEvaluator.kt:33-41`, `app/src/main/res/values/strings.xml:63` | **Permanently denied `BLUETOOTH_CONNECT` has no App Settings shortcut.** On Android 12+ (API 31+), after two denials or "Don't ask again", tapping **Grant Bluetooth access** cannot open the system prompt and silently triggers `onPermissionDenied()`, while the copy keeps telling the user to tap the same button. **Fix (`:app` / `:core-hid` owners):** Detect permanent denial / post-denial state and offer an **Open app settings** button (`Settings.ACTION_APPLICATION_DETAILS_SETTINGS`) plus clearer copy. |
-| **BUG-03** | **Medium (Accessibility / resource collision)** | Open | `app/src/main/res/values/strings.xml:27` | **`PrivateResource` lint warning: `close_sheet` overrides a private string in `androidx.compose.ui:ui-android:1.7.6`.** **Fix (`:app` owner):** Rename to a project-scoped key (e.g., `action_close_sheet`). |
-| **BUG-04** | **Low (Privacy / Android 12+ backup rules)** | Open | `app/src/main/AndroidManifest.xml:10` | **`DataExtractionRules` lint warning:** `android:allowBackup="false"` is deprecated on API 31+ and does not govern device-to-device transfers. **Fix (`:app` owner):** Add `android:dataExtractionRules` XML excluding all app data from both cloud backup and device transfer. |
+| **BUG-03** | **Medium (Accessibility / resource collision)** | Fixed (`fix/m0-lint-and-privacy`) | `app/src/main/res/values/strings.xml:27` | **`PrivateResource` lint warning: `close_sheet` overrides a private string in `androidx.compose.ui:ui-android:1.7.6`.** **Fix applied:** Renamed to `action_close_sheet`. |
+| **BUG-04** | **Low (Privacy / Android 12+ backup rules)** | Fixed (`fix/m0-lint-and-privacy`) | `app/src/main/AndroidManifest.xml:10` | **`DataExtractionRules` lint warning:** `android:allowBackup="false"` is deprecated on API 31+ and does not govern device-to-device transfers. **Fix applied:** Added `res/xml/data_extraction_rules.xml` excluding all domains from cloud backup and device transfer. |
 | **BUG-05** | **Low (Error copy / unused strings)** | Open | `app/src/main/java/com/pocketpilot/app/ui/MainViewModel.kt:153-165`, `app/src/main/res/values/strings.xml:51-52` | **`CapabilityUiState.Error` can surface raw `e.message` text**, bypassing plain-language phrasing (PRD F8), and `DEFAULT_ERROR_REASON` / `DEFAULT_ERROR_NEXT_STEP` duplicate unused `R.string.capability_unexpected_error_reason` / `R.string.capability_unexpected_error_next_step`. **Fix (`:app` owner):** Always map unexpected exceptions to plain-language strings from `strings.xml` (or sanitize). |
 | **BUG-06** | **Low (Performance / responsiveness)** | Open | `app/src/main/java/com/pocketpilot/app/ui/MainViewModel.kt:147-159` | **Synchronous capability IPC on main dispatcher:** `runCapabilityCheck` runs `PackageManager`, `BluetoothManager`, and `ConnectivityManager` calls directly inside `viewModelScope.launch` without `withContext(Dispatchers.Default)` / `Dispatchers.IO`. Consider moving off the main thread in M1. |
 | **BUG-07** | **Low (UX polish)** | Open | `app/src/main/java/com/pocketpilot/app/MainActivity.kt`, `MainViewModel.kt` | **No automatic capability re-check on `ON_RESUME`.** After enabling Bluetooth or granting permission in Android Settings and returning to the app, status remains stale until the user taps **Re-check**. |

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PocketPilot</string>
-    <string name="free_local_badge">100% free · No ads · No subscriptions · Local only</string>
+    <string name="free_local_badge" formatted="false">100% free · No ads · No subscriptions · Local only</string>
 
     <!-- Bottom navigation -->
     <string name="tab_tablet">Tablet</string>
@@ -24,7 +24,7 @@
     <string name="device_type_tablet">Tablet</string>
     <string name="device_type_tv">Android TV</string>
     <string name="device_selected_cd">Selected</string>
-    <string name="close_sheet">Close</string>
+    <string name="action_close_sheet">Close</string>
 
     <!-- Theme picker sheet -->
     <string name="theme_sheet_title">Appearance</string>
