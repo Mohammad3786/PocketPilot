@@ -208,7 +208,7 @@ fun DevicePickerSheet(
                     onClick = onDismiss,
                     modifier = Modifier.heightIn(min = 48.dp),
                 ) {
-                    Text(text = stringResource(R.string.close_sheet))
+                    Text(text = stringResource(R.string.action_close_sheet))
                 }
             }
             Spacer(modifier = Modifier.height(4.dp))
