@@ -17,6 +17,9 @@ class UnconfiguredTvController @Inject constructor() : TvController {
     private val _connectionState = MutableStateFlow<TvConnectionState>(TvConnectionState.Disconnected)
     override val connectionState: StateFlow<TvConnectionState> = _connectionState.asStateFlow()
 
+    private val _deviceStatus = MutableStateFlow(TvDeviceStatus())
+    override val deviceStatus: StateFlow<TvDeviceStatus> = _deviceStatus.asStateFlow()
+
     override suspend fun connect(device: SavedDevice): Result<Unit> =
         Result.failure(UnsupportedOperationException(UNAVAILABLE_MESSAGE))
 
