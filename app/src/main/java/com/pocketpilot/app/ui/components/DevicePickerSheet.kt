@@ -13,22 +13,34 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Devices
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.TabletAndroid
 import androidx.compose.material.icons.rounded.Tv
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -36,10 +48,12 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.pocketpilot.app.R
+import com.pocketpilot.app.ui.theme.PocketPilotTheme
 import com.pocketpilot.core.data.model.DeviceType
 import com.pocketpilot.core.data.model.SavedDevice
 
@@ -48,11 +62,20 @@ import com.pocketpilot.core.data.model.SavedDevice
 fun DevicePickerSheet(
     savedDevices: List<SavedDevice>,
     selectedDeviceId: String?,
+    connectedTabletAddress: String?,
     onSelectDevice: (String) -> Unit,
+    onConnectTablet: (SavedDevice) -> Unit,
+    onDisconnectTablet: () -> Unit,
+    onRenameDevice: (String, String) -> Unit,
+    onForgetDevice: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val haptic = LocalHapticFeedback.current
+    val semantic = PocketPilotTheme.semanticColors
+
+    var deviceToRename by remember { mutableStateOf<SavedDevice?>(null) }
+    var deviceToForget by remember { mutableStateOf<SavedDevice?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -112,9 +135,14 @@ fun DevicePickerSheet(
                     }
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.selectableGroup(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                     savedDevices.forEach { device ->
                         val isSelected = device.id == selectedDeviceId
+                        val isConnected = device.type == DeviceType.TABLET &&
+                            device.id.equals(connectedTabletAddress, ignoreCase = true)
                         val icon = when (device.type) {
                             DeviceType.TABLET -> Icons.Rounded.TabletAndroid
                             DeviceType.TV -> Icons.Rounded.Tv
@@ -123,19 +151,13 @@ fun DevicePickerSheet(
                             DeviceType.TABLET -> stringResource(R.string.device_type_tablet)
                             DeviceType.TV -> stringResource(R.string.device_type_tv)
                         }
+                        val connectCd = stringResource(R.string.device_action_connect_cd, device.name)
+                        val disconnectCd = stringResource(R.string.device_action_disconnect_cd, device.name)
+                        val renameCd = stringResource(R.string.device_action_rename_cd, device.name)
+                        val forgetCd = stringResource(R.string.device_action_forget_cd, device.name)
 
                         Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .selectable(
-                                    selected = isSelected,
-                                    role = Role.RadioButton,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        onSelectDevice(device.id)
-                                    },
-                                ),
+                            modifier = Modifier.fillMaxWidth(),
                             color = if (isSelected) {
                                 MaterialTheme.colorScheme.primaryContainer
                             } else {
@@ -143,54 +165,166 @@ fun DevicePickerSheet(
                             },
                             shape = RoundedCornerShape(14.dp),
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 56.dp)
-                                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    imageVector = icon,
-                                    contentDescription = null,
-                                    tint = if (isSelected) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
-                                    },
-                                )
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = device.name,
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = if (isSelected) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                    )
-                                    val meta = if (device.addressHint.isNotBlank()) {
-                                        "$typeLabel · ${device.addressHint}"
-                                    } else {
-                                        typeLabel
-                                    }
-                                    Text(
-                                        text = meta,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = if (isSelected) {
-                                            MaterialTheme.colorScheme.onPrimaryContainer
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                    )
-                                }
-                                if (isSelected) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(topStart = 14.dp, topEnd = 14.dp))
+                                        .selectable(
+                                            selected = isSelected,
+                                            role = Role.RadioButton,
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                onSelectDevice(device.id)
+                                            },
+                                        )
+                                        .heightIn(min = 56.dp)
+                                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
                                     Icon(
-                                        imageVector = Icons.Rounded.CheckCircle,
-                                        contentDescription = stringResource(R.string.device_selected_cd),
-                                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        imageVector = icon,
+                                        contentDescription = null,
+                                        tint = if (isSelected) {
+                                            MaterialTheme.colorScheme.onPrimaryContainer
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
                                     )
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Text(
+                                                text = device.name,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                color = if (isSelected) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                },
+                                            )
+                                            if (isConnected) {
+                                                Surface(
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = semantic.successContainer,
+                                                    contentColor = semantic.onSuccessContainer,
+                                                ) {
+                                                    Text(
+                                                        text = stringResource(R.string.device_connected_label),
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                        val meta = if (device.addressHint.isNotBlank()) {
+                                            "$typeLabel · ${device.addressHint}"
+                                        } else {
+                                            typeLabel
+                                        }
+                                        Text(
+                                            text = meta,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    }
+                                    if (isSelected) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CheckCircle,
+                                            contentDescription = stringResource(R.string.device_selected_cd),
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                    }
+                                }
+
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 12.dp, end = 8.dp, bottom = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    if (device.type == DeviceType.TABLET) {
+                                        if (isConnected) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onDisconnectTablet()
+                                                },
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .semantics { contentDescription = disconnectCd },
+                                                shape = RoundedCornerShape(12.dp),
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.device_action_disconnect),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                )
+                                            }
+                                        } else {
+                                            FilledTonalButton(
+                                                onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    onConnectTablet(device)
+                                                },
+                                                modifier = Modifier
+                                                    .heightIn(min = 48.dp)
+                                                    .semantics { contentDescription = connectCd },
+                                                shape = RoundedCornerShape(12.dp),
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.device_action_connect),
+                                                    style = MaterialTheme.typography.labelLarge,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    IconButton(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            deviceToRename = device
+                                        },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .semantics { contentDescription = renameCd },
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Edit,
+                                            contentDescription = null,
+                                            tint = if (isSelected) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            deviceToForget = device
+                                        },
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .semantics { contentDescription = forgetCd },
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.DeleteOutline,
+                                            contentDescription = null,
+                                            tint = if (isSelected) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.error
+                                            },
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -214,4 +348,108 @@ fun DevicePickerSheet(
             Spacer(modifier = Modifier.height(4.dp))
         }
     }
+
+    deviceToRename?.let { target ->
+        RenameDeviceDialog(
+            initialName = target.name,
+            onConfirm = { newName ->
+                onRenameDevice(target.id, newName)
+                deviceToRename = null
+            },
+            onDismiss = { deviceToRename = null },
+        )
+    }
+
+    deviceToForget?.let { target ->
+        ForgetDeviceDialog(
+            deviceName = target.name,
+            onConfirm = {
+                onForgetDevice(target.id)
+                deviceToForget = null
+            },
+            onDismiss = { deviceToForget = null },
+        )
+    }
+}
+
+@Composable
+private fun RenameDeviceDialog(
+    initialName: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var nameInput by remember(initialName) { mutableStateOf(initialName) }
+    val trimmed = nameInput.trim()
+    val showBlankError = trimmed.isEmpty()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.device_rename_title)) },
+        text = {
+            OutlinedTextField(
+                value = nameInput,
+                onValueChange = { nameInput = it },
+                label = { Text(text = stringResource(R.string.device_rename_label)) },
+                singleLine = true,
+                isError = showBlankError,
+                supportingText = if (showBlankError) {
+                    { Text(text = stringResource(R.string.device_rename_error_blank)) }
+                } else {
+                    null
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onConfirm(trimmed) },
+                enabled = !showBlankError,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(text = stringResource(R.string.action_save))
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun ForgetDeviceDialog(
+    deviceName: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(text = stringResource(R.string.device_forget_title)) },
+        text = {
+            Text(text = stringResource(R.string.device_forget_body, deviceName))
+        },
+        confirmButton = {
+            TextButton(
+                onClick = onConfirm,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.device_action_forget),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
+                Text(text = stringResource(R.string.action_cancel))
+            }
+        },
+    )
 }

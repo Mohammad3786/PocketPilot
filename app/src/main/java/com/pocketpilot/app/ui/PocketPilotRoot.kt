@@ -14,12 +14,17 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -32,18 +37,44 @@ import com.pocketpilot.app.ui.components.TopDeviceBar
 import com.pocketpilot.app.ui.screens.CastScreen
 import com.pocketpilot.app.ui.screens.TabletScreen
 import com.pocketpilot.app.ui.screens.TvScreen
+import com.pocketpilot.core.data.model.SavedDevice
 import com.pocketpilot.core.data.model.ThemeMode
+import com.pocketpilot.core.hid.BondedHidHost
+import com.pocketpilot.core.hid.HidMouseButton
+import com.pocketpilot.core.hid.HidShortcut
+import com.pocketpilot.core.hid.HidSpecialKey
+import com.pocketpilot.core.hid.HidState
 
 private const val TRANSITION_DURATION_MS = 200
 
 @Composable
 fun PocketPilotRoot(
     uiState: MainUiState,
+    onResumeRefresh: () -> Unit,
     onRefreshTablet: () -> Unit,
     onRefreshTv: () -> Unit,
     onRefreshCast: () -> Unit,
     onBluetoothPermissionGranted: () -> Unit,
     onBluetoothPermissionDenied: () -> Unit,
+    onDiscoverableDenied: () -> Unit,
+    onDiscoverableFailed: () -> Unit,
+    onStartHid: () -> Unit,
+    onStopHid: () -> Unit,
+    onRefreshBondedDevices: () -> Unit,
+    onConnectTablet: (BondedHidHost) -> Unit,
+    onConnectSavedTablet: (SavedDevice) -> Unit,
+    onDisconnectTablet: () -> Unit,
+    onRenameDevice: (String, String) -> Unit,
+    onForgetDevice: (String) -> Unit,
+    onInputModeChange: (TabletInputMode) -> Unit,
+    onDismissFeedback: () -> Unit,
+    onSendText: (String) -> Unit,
+    onSendKey: (HidSpecialKey) -> Unit,
+    onSendShortcut: (HidShortcut) -> Unit,
+    onMouseMove: (Int, Int) -> Unit,
+    onMouseClick: (HidMouseButton) -> Unit,
+    onMouseScroll: (Int) -> Unit,
+    onDragLockChange: (Boolean) -> Unit,
     onThemeModeSelected: (ThemeMode) -> Unit,
     onDevicePickerOpenChange: (Boolean) -> Unit,
     onThemeSheetOpenChange: (Boolean) -> Unit,
@@ -54,6 +85,16 @@ fun PocketPilotRoot(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val haptic = LocalHapticFeedback.current
+
+    // BUG-07: Refresh capabilities and paired devices when returning from system settings.
+    var hasResumedOnce by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (hasResumedOnce) {
+            onResumeRefresh()
+        } else {
+            hasResumedOnce = true
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -135,9 +176,32 @@ fun PocketPilotRoot(
                 TabletScreen(
                     capabilityState = uiState.tabletCapability,
                     bluetoothPermissionDenied = uiState.bluetoothPermissionDenied,
+                    hidState = uiState.hidState,
+                    bondedDevices = uiState.bondedDevices,
+                    tabletInputMode = uiState.tabletInputMode,
+                    tabletFeedback = uiState.tabletFeedback,
+                    isDragLocked = uiState.isDragLocked,
+                    isSendingText = uiState.isSendingText,
+                    textSendSuccessVersion = uiState.textSendSuccessVersion,
                     onRecheck = onRefreshTablet,
                     onPermissionGranted = onBluetoothPermissionGranted,
                     onPermissionDenied = onBluetoothPermissionDenied,
+                    onDiscoverableDenied = onDiscoverableDenied,
+                    onDiscoverableFailed = onDiscoverableFailed,
+                    onStartHid = onStartHid,
+                    onStopHid = onStopHid,
+                    onRefreshBondedDevices = onRefreshBondedDevices,
+                    onConnectTablet = onConnectTablet,
+                    onDisconnectTablet = onDisconnectTablet,
+                    onInputModeChange = onInputModeChange,
+                    onDismissFeedback = onDismissFeedback,
+                    onSendText = onSendText,
+                    onSendKey = onSendKey,
+                    onSendShortcut = onSendShortcut,
+                    onMouseMove = onMouseMove,
+                    onMouseClick = onMouseClick,
+                    onMouseScroll = onMouseScroll,
+                    onDragLockChange = onDragLockChange,
                 )
             }
             composable(PocketPilotDestination.TV.route) {
@@ -156,10 +220,16 @@ fun PocketPilotRoot(
     }
 
     if (uiState.isDevicePickerOpen) {
+        val connectedTabletAddress = (uiState.hidState as? HidState.Connected)?.deviceAddress
         DevicePickerSheet(
             savedDevices = uiState.savedDevices,
             selectedDeviceId = uiState.selectedDeviceId,
+            connectedTabletAddress = connectedTabletAddress,
             onSelectDevice = onSelectDevice,
+            onConnectTablet = onConnectSavedTablet,
+            onDisconnectTablet = onDisconnectTablet,
+            onRenameDevice = onRenameDevice,
+            onForgetDevice = onForgetDevice,
             onDismiss = { onDevicePickerOpenChange(false) },
         )
     }

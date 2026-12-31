@@ -7,7 +7,7 @@
     <string name="tab_tablet">Tablet</string>
     <string name="tab_tv">TV</string>
     <string name="tab_cast">Cast</string>
-    <string name="tab_tablet_cd">Tablet tab, Bluetooth HID capability check</string>
+    <string name="tab_tablet_cd">Tablet tab, Bluetooth keyboard and touchpad</string>
     <string name="tab_tv_cd">TV tab, Wi-Fi and discovery capability check</string>
     <string name="tab_cast_cd">Cast tab, local network readiness check</string>
 
@@ -19,11 +19,27 @@
     <!-- Device picker sheet -->
     <string name="device_sheet_title">Saved devices</string>
     <string name="device_sheet_subtitle">Local-only metadata stored on this phone. Pairing keys live in Android Keystore.</string>
-    <string name="device_sheet_empty_title">No paired devices yet</string>
-    <string name="device_sheet_empty_body">Milestone 0 checks whether your phone supports each connection type. Bluetooth tablet pairing unlocks in Milestone 1, and Android TV Wi-Fi pairing unlocks in Milestone 2.</string>
+    <string name="device_sheet_empty_title">No saved devices yet</string>
+    <string name="device_sheet_empty_body">Connect a paired Bluetooth tablet from the Tablet tab to save it here. Android TV Wi-Fi pairing unlocks in Milestone 2.</string>
     <string name="device_type_tablet">Tablet</string>
     <string name="device_type_tv">Android TV</string>
     <string name="device_selected_cd">Selected</string>
+    <string name="device_connected_label">Connected</string>
+    <string name="device_action_connect">Connect</string>
+    <string name="device_action_disconnect">Disconnect</string>
+    <string name="device_action_forget">Forget</string>
+    <string name="device_action_connect_cd">Connect to %1$s</string>
+    <string name="device_action_disconnect_cd">Disconnect from %1$s</string>
+    <string name="device_action_rename_cd">Rename %1$s</string>
+    <string name="device_action_forget_cd">Forget %1$s</string>
+    <string name="device_rename_title">Rename device</string>
+    <string name="device_rename_label">Device name</string>
+    <string name="device_rename_error_blank">Enter a name to save.</string>
+    <string name="device_forget_title">Forget device?</string>
+    <string name="device_forget_body">Remove %1$s from PocketPilot\'s saved list. To fully unpair it, also remove it in your phone\'s Bluetooth settings.</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_dismiss">Dismiss</string>
     <string name="action_close_sheet">Close</string>
 
     <!-- Theme picker sheet -->
@@ -48,19 +64,93 @@
     <string name="capability_badge_loading">Checking</string>
     <string name="capability_action_recheck">Re-check</string>
     <string name="capability_action_grant_bluetooth">Grant Bluetooth access</string>
+    <string name="capability_action_open_settings">Open app settings</string>
     <string name="capability_unexpected_error_reason">Could not complete the capability check because of an unexpected system error.</string>
     <string name="capability_unexpected_error_next_step">Tap Re-check to try again. If this keeps happening, check your phone settings and restart the app.</string>
     <string name="capability_status_cd">%1$s status: %2$s</string>
     <string name="capability_m0_section_label">Milestone 0 · Hardware check</string>
+    <string name="tablet_m1_section_label">Milestone 1 · Bluetooth HID</string>
 
     <!-- Tablet screen -->
     <string name="tablet_header_title">Tablet control</string>
-    <string name="tablet_header_subtitle">Checks whether this phone can act as a Bluetooth keyboard and touchpad.</string>
+    <string name="tablet_header_subtitle">Use this phone as a Bluetooth keyboard and touchpad for your tablet.</string>
     <string name="tablet_check_title">Bluetooth HID profile</string>
-    <string name="tablet_empty_title">Controls unlock in Milestone 1</string>
-    <string name="tablet_empty_body">PocketPilot is currently running Milestone 0 setup checks only. Once verified on your phone, Milestone 1 adds Bluetooth keyboard typing, shortcuts, and touchpad controls.</string>
-    <string name="tablet_empty_milestone">Milestone 1 · F1 Keyboard &amp; F2 Touchpad</string>
     <string name="permission_bt_denied_note">Bluetooth permission was not granted. You can tap Grant Bluetooth access anytime to check HID support.</string>
+    <string name="permission_bt_permanently_denied_note">Bluetooth permission is blocked. Open app settings, allow Nearby devices, then return here.</string>
+
+    <!-- Tablet HID status & pairing -->
+    <string name="hid_status_title">Bluetooth keyboard &amp; mouse</string>
+    <string name="hid_badge_idle">Idle</string>
+    <string name="hid_badge_registering">Starting</string>
+    <string name="hid_badge_ready">Ready</string>
+    <string name="hid_badge_connecting">Connecting</string>
+    <string name="hid_badge_connected">Connected</string>
+    <string name="hid_badge_unavailable">Unavailable</string>
+    <string name="hid_badge_error">Error</string>
+    <string name="hid_idle_reason">The Bluetooth HID remote service is stopped.</string>
+    <string name="hid_idle_next_step">Start keyboard &amp; touchpad to connect to a paired tablet.</string>
+    <string name="hid_registering_message">Registering this phone as a Bluetooth keyboard and mouse…</string>
+    <string name="hid_ready_reason">This phone is ready to act as a Bluetooth keyboard and touchpad.</string>
+    <string name="hid_ready_next_step">Pair your tablet if needed, then tap Connect beside it below.</string>
+    <string name="hid_connecting_message">Connecting to %1$s…</string>
+    <string name="hid_connected_banner_title">%1$s</string>
+    <string name="hid_connected_banner_subtitle">Connected via Bluetooth HID</string>
+    <string name="hid_action_start">Start keyboard &amp; touchpad</string>
+    <string name="hid_action_stop">Stop service</string>
+    <string name="hid_action_disconnect">Disconnect</string>
+    <string name="hid_action_discoverable">Make phone discoverable (2 min)</string>
+    <string name="hid_paired_title">Paired Bluetooth devices</string>
+    <string name="hid_paired_refresh">Refresh</string>
+    <string name="hid_paired_refresh_cd">Refresh paired Bluetooth devices</string>
+    <string name="hid_paired_empty_title">No paired devices found</string>
+    <string name="hid_paired_empty_body">Tap Make phone discoverable (2 min), then select PocketPilot in your tablet\'s Bluetooth settings to pair.</string>
+    <string name="hid_paired_start_hint">Start keyboard &amp; touchpad above before connecting.</string>
+    <string name="hid_paired_connect_cd">Connect to paired device %1$s</string>
+    <string name="hid_status_cd">Bluetooth HID service status: %1$s</string>
+
+    <!-- Tablet input mode switcher -->
+    <string name="tablet_mode_keyboard">Keyboard</string>
+    <string name="tablet_mode_touchpad">Touchpad</string>
+
+    <!-- F1 Keyboard panel -->
+    <string name="keyboard_panel_title">Keyboard</string>
+    <string name="keyboard_text_label">Type text to send (US-ASCII)</string>
+    <string name="keyboard_text_placeholder">Type a message or search…</string>
+    <string name="keyboard_action_send">Send</string>
+    <string name="keyboard_sending">Sending…</string>
+    <string name="keyboard_keys_label">Keys</string>
+    <string name="keyboard_key_enter">Enter</string>
+    <string name="keyboard_key_backspace">Backspace</string>
+    <string name="keyboard_key_tab">Tab</string>
+    <string name="keyboard_key_esc">Esc</string>
+    <string name="keyboard_key_space">Space</string>
+    <string name="keyboard_arrows_label">Arrow keys</string>
+    <string name="keyboard_arrow_up_cd">Arrow up</string>
+    <string name="keyboard_arrow_down_cd">Arrow down</string>
+    <string name="keyboard_arrow_left_cd">Arrow left</string>
+    <string name="keyboard_arrow_right_cd">Arrow right</string>
+    <string name="keyboard_shortcuts_label">Shortcuts</string>
+    <string name="shortcut_select_all">Select all</string>
+    <string name="shortcut_copy">Copy</string>
+    <string name="shortcut_paste">Paste</string>
+    <string name="shortcut_cut">Cut</string>
+    <string name="shortcut_undo">Undo</string>
+    <string name="shortcut_switch_app">Switch app</string>
+
+    <!-- F2 Touchpad panel -->
+    <string name="touchpad_panel_title">Touchpad</string>
+    <string name="touchpad_surface_cd">Touchpad area. Slide one finger to move cursor, tap to left click, tap with two fingers to right click, slide two fingers to scroll.</string>
+    <string name="touchpad_hint_primary">Drag to move · Tap to click</string>
+    <string name="touchpad_hint_secondary">2-finger tap right-click · 2-finger drag scroll</string>
+    <string name="touchpad_drag_lock_active">Drag lock active</string>
+    <string name="touchpad_action_left_click">Left click</string>
+    <string name="touchpad_action_right_click">Right click</string>
+    <string name="touchpad_action_drag_lock">Drag lock</string>
+    <string name="touchpad_action_drag_lock_cd">Drag lock, holds left mouse button down</string>
+    <string name="touchpad_action_scroll_up">Scroll ↑</string>
+    <string name="touchpad_action_scroll_down">Scroll ↓</string>
+    <string name="touchpad_action_scroll_up_cd">Scroll up</string>
+    <string name="touchpad_action_scroll_down_cd">Scroll down</string>
 
     <!-- TV screen -->
     <string name="tv_header_title">TV control</string>
