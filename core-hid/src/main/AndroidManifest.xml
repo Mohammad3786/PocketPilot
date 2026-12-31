@@ -1,8 +1,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Runtime permission on Android 12+ (API 31+) requested on demand only when checking Bluetooth HID -->
+    <!-- Runtime permissions on Android 12+ (API 31+) requested on demand only when using Bluetooth HID -->
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
-    <!-- Legacy Bluetooth read permission for Android 10-11 (API 29-30) -->
+    <!-- Needed only when the user taps "Make discoverable" to pair the tablet -->
+    <uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE" />
+    <!-- Legacy Bluetooth permissions for Android 10-11 (API 29-30) -->
     <uses-permission
         android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
         android:maxSdkVersion="30" />
 </manifest>
