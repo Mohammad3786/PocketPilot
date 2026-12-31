@@ -1,5 +1,11 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Normal read-only permissions for Wi-Fi / LAN capability checks in M0 (no INTERNET permission until M2) -->
+    <!-- Normal read-only permissions for Wi-Fi / LAN capability checks -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+
+    <!-- LAN-only home Wi-Fi connection to Android TV ports 6466/6467; zero cloud endpoints -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Normal permission; multicast lock acquired only during active NSD scan and released immediately on stop -->
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
 </manifest>
