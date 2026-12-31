@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer wireless pulse arc -->
+    <path
+        android:pathData="M34,37 C45,26 63,26 74,37"
+        android:strokeColor="#FFA78BFA"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round" />
+    <!-- Inner wireless pulse arc -->
+    <path
+        android:pathData="M42,45 C49,38 59,38 66,45"
+        android:strokeColor="#FF8B5CF6"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round" />
+    <!-- Minimalist remote body -->
+    <path
+        android:fillColor="#FF8B5CF6"
+        android:pathData="M44,53 L64,53 C67.3,53 70,55.7 70,59 L70,73 C70,76.3 67.3,79 64,79 L44,79 C40.7,79 38,76.3 38,73 L38,59 C38,55.7 40.7,53 44,53 Z" />
+    <!-- Center control mark -->
+    <path
+        android:fillColor="#FF0A0A0E"
+        android:pathData="M54,60 A6,6 0 1,1 53.99,60 Z" />
+    <!-- Subtle inner highlight dot -->
+    <path
+        android:fillColor="#FFEDE9FE"
+        android:pathData="M54,63.5 A2.5,2.5 0 1,1 53.99,63.5 Z" />
+</vector>
