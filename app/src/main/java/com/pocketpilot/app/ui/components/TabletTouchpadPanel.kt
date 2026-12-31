@@ -181,8 +181,8 @@ fun TabletTouchpadPanel(
                                                 val steps = (scrollAccumY / SCROLL_PIXELS_PER_STEP).toInt()
                                                 scrollAccumY -= steps * SCROLL_PIXELS_PER_STEP
                                                 didScroll = true
-                                                // Natural scroll: fingers up -> wheel down (negative).
-                                                currentOnMouseScroll(-steps)
+                                                // Natural scroll: fingers up (deltaY < 0) -> wheel down (negative).
+                                                currentOnMouseScroll(steps)
                                             }
                                         }
                                     }
