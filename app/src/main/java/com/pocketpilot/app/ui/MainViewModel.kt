@@ -3,6 +3,9 @@ package com.pocketpilot.app.ui
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.pocketpilot.core.cast.CastCapabilityChecker
+import com.pocketpilot.core.cast.CastSessionState
+import com.pocketpilot.core.cast.MediaCastController
+import com.pocketpilot.core.cast.UnsupportedCastFormatException
 import com.pocketpilot.core.data.model.CapabilityReport
 import com.pocketpilot.core.data.model.CapabilitySupport
 import com.pocketpilot.core.data.model.DeviceType
@@ -56,6 +59,7 @@ class MainViewModel internal constructor(
     private val tvPairingController: TvPairingController,
     private val tvController: TvController,
     private val deviceKeyStore: DeviceKeyStore,
+    private val castController: MediaCastController,
     private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
@@ -71,6 +75,7 @@ class MainViewModel internal constructor(
         tvPairingController: TvPairingController,
         tvController: TvController,
         deviceKeyStore: DeviceKeyStore,
+        castController: MediaCastController,
     ) : this(
         settingsRepository = settingsRepository,
         deviceRepository = deviceRepository,
@@ -82,6 +87,7 @@ class MainViewModel internal constructor(
         tvPairingController = tvPairingController,
         tvController = tvController,
         deviceKeyStore = deviceKeyStore,
+        castController = castController,
         ioDispatcher = Dispatchers.IO,
     )
 
@@ -105,6 +111,7 @@ class MainViewModel internal constructor(
         observeTvPairing()
         observeTvConnection()
         observeTvDeviceStatus()
+        observeCastState()
         refreshCapabilities()
         refreshBondedDevices()
     }
@@ -254,6 +261,39 @@ class MainViewModel internal constructor(
         viewModelScope.launch {
             tvController.deviceStatus.collect { status ->
                 _uiState.update { it.copy(tvDeviceStatus = status) }
+            }
+        }
+    }
+
+    private fun observeCastState() {
+        viewModelScope.launch {
+            castController.sessionState.collect { castState ->
+                _uiState.update { state ->
+                    val shouldClearError = (
+                        castState is CastSessionState.Connected ||
+                            castState is CastSessionState.Preparing ||
+                            castState is CastSessionState.Playing
+                        ) && state.castFeedback?.kind == CastFeedbackKind.ERROR
+                    state.copy(
+                        castSessionState = castState,
+                        castFeedback = if (shouldClearError) null else state.castFeedback,
+                    )
+                }
+            }
+        }
+        viewModelScope.launch {
+            castController.discoveredDevices.collect { devices ->
+                _uiState.update { it.copy(discoveredCastDevices = devices) }
+            }
+        }
+        viewModelScope.launch {
+            castController.selectedDevice.collect { device ->
+                _uiState.update { it.copy(selectedCastDevice = device) }
+            }
+        }
+        viewModelScope.launch {
+            castController.isServerRunning.collect { running ->
+                _uiState.update { it.copy(isCastServerRunning = running) }
             }
         }
     }
@@ -978,9 +1018,152 @@ class MainViewModel internal constructor(
         }
     }
 
+    fun startCastDiscovery() {
+        _uiState.update { it.copy(isCastScanning = true, castFeedback = null) }
+        castController.startDeviceDiscovery()
+    }
+
+    fun stopCastDiscovery() {
+        castController.stopDeviceDiscovery()
+        _uiState.update { it.copy(isCastScanning = false) }
+    }
+
+    fun selectCastDevice(deviceId: String) {
+        if (deviceId.isBlank()) return
+        _uiState.update { it.copy(castFeedback = null) }
+        val result = castController.selectDevice(deviceId)
+        if (result.isFailure) {
+            setCastFeedback(
+                kind = CastFeedbackKind.ERROR,
+                message = mapCastFailure(result.exceptionOrNull(), CAST_SELECT_ERROR_MESSAGE),
+                nextStep = CAST_SELECT_ERROR_NEXT_STEP,
+            )
+        }
+    }
+
+    fun disconnectCastDevice() {
+        _uiState.update { it.copy(castFeedback = null) }
+        castController.disconnectDevice()
+    }
+
+    /**
+     * Casts a user-picked local media content URI via [MediaCastController].
+     * Privacy invariant: NEVER logs [uriString] or file names.
+     */
+    fun castSelectedMedia(uriString: String) {
+        if (uriString.isBlank()) return
+        _uiState.update { it.copy(castFeedback = null) }
+        viewModelScope.launch {
+            try {
+                val result = castController.castLocalMedia(uriString)
+                if (result.isFailure) {
+                    val error = result.exceptionOrNull()
+                    val currentState = castController.sessionState.value
+                    when {
+                        error is UnsupportedCastFormatException -> setCastFeedback(
+                            kind = CastFeedbackKind.ERROR,
+                            message = error.reason,
+                            nextStep = error.nextStep,
+                        )
+                        currentState is CastSessionState.Error -> setCastFeedback(
+                            kind = CastFeedbackKind.ERROR,
+                            message = currentState.reason,
+                            nextStep = currentState.nextStep,
+                        )
+                        else -> setCastFeedback(
+                            kind = CastFeedbackKind.ERROR,
+                            message = mapCastFailure(error, CAST_MEDIA_ERROR_MESSAGE),
+                            nextStep = CAST_MEDIA_ERROR_NEXT_STEP,
+                        )
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                setCastFeedback(
+                    kind = CastFeedbackKind.ERROR,
+                    message = CAST_MEDIA_ERROR_MESSAGE,
+                    nextStep = CAST_MEDIA_ERROR_NEXT_STEP,
+                )
+            }
+        }
+    }
+
+    fun toggleCastPlayPause() {
+        viewModelScope.launch {
+            try {
+                val result = castController.togglePlayPause()
+                if (result.isSuccess) {
+                    if (_uiState.value.castFeedback?.kind == CastFeedbackKind.ERROR) {
+                        _uiState.update { it.copy(castFeedback = null) }
+                    }
+                } else {
+                    setCastFeedback(
+                        kind = CastFeedbackKind.ERROR,
+                        message = mapCastFailure(result.exceptionOrNull(), CAST_PLAYBACK_ERROR_MESSAGE),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                setCastFeedback(
+                    kind = CastFeedbackKind.ERROR,
+                    message = CAST_PLAYBACK_ERROR_MESSAGE,
+                )
+            }
+        }
+    }
+
+    fun seekCastTo(positionMs: Long) {
+        val safePosition = positionMs.coerceAtLeast(0L)
+        viewModelScope.launch {
+            try {
+                val result = castController.seekTo(safePosition)
+                if (result.isSuccess) {
+                    if (_uiState.value.castFeedback?.kind == CastFeedbackKind.ERROR) {
+                        _uiState.update { it.copy(castFeedback = null) }
+                    }
+                } else {
+                    setCastFeedback(
+                        kind = CastFeedbackKind.ERROR,
+                        message = mapCastFailure(result.exceptionOrNull(), CAST_SEEK_ERROR_MESSAGE),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                setCastFeedback(
+                    kind = CastFeedbackKind.ERROR,
+                    message = CAST_SEEK_ERROR_MESSAGE,
+                )
+            }
+        }
+    }
+
+    fun stopCastPlayback() {
+        _uiState.update { it.copy(castFeedback = null) }
+        viewModelScope.launch {
+            try {
+                castController.stop()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                setCastFeedback(
+                    kind = CastFeedbackKind.ERROR,
+                    message = CAST_PLAYBACK_ERROR_MESSAGE,
+                )
+            }
+        }
+    }
+
+    fun clearCastFeedback() {
+        _uiState.update { it.copy(castFeedback = null) }
+    }
+
     override fun onCleared() {
         hidController.stop()
         tvDiscovery.stopDiscovery()
+        castController.stopDeviceDiscovery()
         super.onCleared()
     }
 
@@ -1009,6 +1192,16 @@ class MainViewModel internal constructor(
     private fun setTvFeedback(kind: TvFeedbackKind, message: String) {
         _uiState.update {
             it.copy(tvFeedback = TvFeedback(kind = kind, message = message))
+        }
+    }
+
+    private fun setCastFeedback(
+        kind: CastFeedbackKind,
+        message: String,
+        nextStep: String? = null,
+    ) {
+        _uiState.update {
+            it.copy(castFeedback = CastFeedback(kind = kind, message = message, nextStep = nextStep))
         }
     }
 
@@ -1067,6 +1260,19 @@ class MainViewModel internal constructor(
         }
     }
 
+    private fun mapCastFailure(
+        throwable: Throwable?,
+        defaultMessage: String,
+    ): String {
+        return when (throwable) {
+            is UnsupportedCastFormatException -> throwable.reason
+            is UnsupportedOperationException -> CAST_UNSUPPORTED_ACTION_MESSAGE
+            is IllegalStateException -> CAST_NOT_CONNECTED_ERROR_MESSAGE
+            is IllegalArgumentException -> CAST_DEVICE_UNAVAILABLE_MESSAGE
+            else -> defaultMessage
+        }
+    }
+
     private fun Char.isHexDigit(): Boolean =
         this in '0'..'9' || this in 'A'..'F' || this in 'a'..'f'
 
@@ -1114,6 +1320,25 @@ class MainViewModel internal constructor(
             "Could not start pairing with that TV. Check its IP address and Wi-Fi connection."
         const val TV_PAIRING_VERIFY_ERROR_MESSAGE =
             "Could not verify the pairing code. Check the 6-character code on your TV and try again."
+
+        const val CAST_SELECT_ERROR_MESSAGE =
+            "Could not connect to that Cast TV."
+        const val CAST_SELECT_ERROR_NEXT_STEP =
+            "Make sure your phone and TV are on the same home Wi-Fi, tap Scan, and try again."
+        const val CAST_DEVICE_UNAVAILABLE_MESSAGE =
+            "That Cast TV is no longer available on your home Wi-Fi."
+        const val CAST_NOT_CONNECTED_ERROR_MESSAGE =
+            "Connect to a Cast TV first, then try again."
+        const val CAST_MEDIA_ERROR_MESSAGE =
+            "Could not cast the selected file."
+        const val CAST_MEDIA_ERROR_NEXT_STEP =
+            "Pick an MP4/WebM video, MP3/M4A/WAV/FLAC audio file, or JPG/PNG/WebP/GIF photo."
+        const val CAST_PLAYBACK_ERROR_MESSAGE =
+            "Could not update playback on the TV. Check your Wi-Fi connection and try again."
+        const val CAST_SEEK_ERROR_MESSAGE =
+            "Could not jump to that position on the TV. Check your Wi-Fi connection and try again."
+        const val CAST_UNSUPPORTED_ACTION_MESSAGE =
+            "That control isn't available for the current media type."
 
         const val SNACKBAR_ACTION_OPEN_TABLET = "Open Tablet"
         const val SNACKBAR_ACTION_OPEN_TV = "Open TV"

@@ -9,7 +9,7 @@
     <string name="tab_cast">Cast</string>
     <string name="tab_tablet_cd">Tablet tab, Bluetooth keyboard and touchpad</string>
     <string name="tab_tv_cd">TV tab, Wi-Fi pairing, remote control, and text entry</string>
-    <string name="tab_cast_cd">Cast tab, local network readiness check</string>
+    <string name="tab_cast_cd">Cast tab, local media casting and screen mirroring</string>
 
     <!-- Top device bar -->
     <string name="device_picker_none">No device selected</string>
@@ -241,13 +241,65 @@
     <string name="tv_typing_enter">Enter</string>
     <string name="tv_typing_backspace">Backspace</string>
 
-    <!-- Cast screen -->
+    <!-- Cast screen (M3: F5 & F6) -->
+    <string name="cast_m3_section_label">Wi-Fi · Cast &amp; Mirroring</string>
     <string name="cast_header_title">Cast &amp; mirror</string>
-    <string name="cast_header_subtitle">Checks local network readiness for casting photos, videos, and music from this phone.</string>
+    <string name="cast_header_subtitle">Cast your own photos, videos, and music over home Wi-Fi, or mirror your screen.</string>
     <string name="cast_check_title">Local network cast readiness</string>
-    <string name="cast_empty_title">Cast unlocks in Milestone 3</string>
-    <string name="cast_empty_body">This checks whether your phone is on a local network suitable for casting. Milestone 3 adds local photo, video, and audio casting plus the one-tap system screen-mirroring shortcut.</string>
-    <string name="cast_empty_milestone">Milestone 3 · Local Media &amp; Mirroring</string>
+
+    <!-- Cast device discovery card -->
+    <string name="cast_devices_title">Cast TVs</string>
+    <string name="cast_status_cd">Cast status: %1$s</string>
+    <string name="cast_badge_idle">Ready</string>
+    <string name="cast_badge_connecting">Connecting</string>
+    <string name="cast_badge_connected">Connected</string>
+    <string name="cast_badge_preparing">Loading</string>
+    <string name="cast_badge_playing">Casting</string>
+    <string name="cast_badge_error">Error</string>
+    <string name="cast_local_server_active">Local stream active</string>
+    <string name="cast_local_server_active_cd">Local media stream is active on your home Wi-Fi for the current file only</string>
+    <string name="cast_connected_subtitle">Connected · Local Wi-Fi</string>
+    <string name="cast_connecting_message">Connecting to %1$s…</string>
+    <string name="cast_action_scan">Scan</string>
+    <string name="cast_action_refresh">Refresh</string>
+    <string name="cast_action_stop_scan">Stop scan</string>
+    <string name="cast_action_connect">Connect</string>
+    <string name="cast_action_disconnect">Disconnect</string>
+    <string name="cast_action_connect_cd">Connect to Cast TV %1$s</string>
+    <string name="cast_devices_scanning">Looking for Cast TVs on your home Wi-Fi…</string>
+    <string name="cast_devices_empty">No Cast TVs found yet. Make sure your phone and TV are on the same home Wi-Fi, then tap Scan.</string>
+
+    <!-- Cast media picker card (F5) -->
+    <string name="cast_picker_title">Cast own media</string>
+    <string name="cast_picker_subtitle">Uses the system picker — PocketPilot only reads the single file you choose.</string>
+    <string name="cast_picker_photo">Photo</string>
+    <string name="cast_picker_video">Video</string>
+    <string name="cast_picker_music">Music</string>
+    <string name="cast_picker_photo_cd">Pick a photo to cast</string>
+    <string name="cast_picker_video_cd">Pick a video to cast</string>
+    <string name="cast_picker_music_cd">Pick a music or audio file to cast</string>
+    <string name="cast_picker_formats_hint" formatted="false">MP4 / WebM · MP3 / M4A / WAV / FLAC · JPG / PNG / WebP / GIF</string>
+
+    <!-- Cast now playing card (F5) -->
+    <string name="cast_now_playing_heading">Now casting</string>
+    <string name="cast_status_loading">Loading on TV…</string>
+    <string name="cast_status_playing">Playing</string>
+    <string name="cast_status_paused">Paused</string>
+    <string name="cast_status_photo">Showing on TV</string>
+    <string name="cast_photo_displayed_note">Photo is displayed on TV</string>
+    <string name="cast_action_play">Play</string>
+    <string name="cast_action_pause">Pause</string>
+    <string name="cast_action_stop">Stop</string>
+    <string name="cast_seek_slider_cd">Seek playback position</string>
+    <string name="cast_elapsed_duration_cd">%1$s of %2$s</string>
+
+    <!-- Screen mirroring card (F6) -->
+    <string name="cast_mirror_title">Screen mirroring</string>
+    <string name="cast_mirror_subtitle">Opens Android\'s built-in Cast and wireless display settings.</string>
+    <string name="cast_mirror_action">Open screen mirroring</string>
+    <string name="cast_mirror_unavailable">Screen mirroring settings aren\'t available directly on this phone. Check your phone\'s Wi-Fi or display settings.</string>
+    <string name="cast_mirror_open_wifi">Open Wi-Fi settings</string>
+    <string name="cast_mirror_wifi_unavailable">Could not open Wi-Fi settings on this phone.</string>
     <string name="cast_drm_note_title">About streaming apps</string>
-    <string name="cast_drm_note_body">Many streaming apps block screen mirroring; use that app\'s own Cast button.</string>
+    <string name="cast_drm_note_body">Many streaming apps block screen mirroring and show a black screen. Use that app\'s own Cast button.</string>
 </resources>

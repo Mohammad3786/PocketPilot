@@ -17,6 +17,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,7 +30,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.navigation.NavDestination.Companion.hierarchy
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
@@ -86,6 +89,15 @@ fun PocketPilotRoot(
     onSendTvKey: (TvKey) -> Unit,
     onSendTvText: (String) -> Unit,
     onDismissTvFeedback: () -> Unit,
+    onStartCastDiscovery: () -> Unit,
+    onStopCastDiscovery: () -> Unit,
+    onSelectCastDevice: (String) -> Unit,
+    onDisconnectCastDevice: () -> Unit,
+    onCastSelectedMedia: (String) -> Unit,
+    onToggleCastPlayPause: () -> Unit,
+    onSeekCastTo: (Long) -> Unit,
+    onStopCastPlayback: () -> Unit,
+    onClearCastFeedback: () -> Unit,
     onDismissSnackbar: () -> Unit,
     onRenameDevice: (String, String) -> Unit,
     onForgetDevice: (String) -> Unit,
@@ -296,9 +308,40 @@ fun PocketPilotRoot(
                 )
             }
             composable(PocketPilotDestination.CAST.route) {
+                val castLifecycleOwner = LocalLifecycleOwner.current
+                DisposableEffect(castLifecycleOwner) {
+                    val observer = LifecycleEventObserver { _, event ->
+                        when (event) {
+                            Lifecycle.Event.ON_START -> onStartCastDiscovery()
+                            Lifecycle.Event.ON_STOP -> onStopCastDiscovery()
+                            else -> Unit
+                        }
+                    }
+                    castLifecycleOwner.lifecycle.addObserver(observer)
+                    onDispose {
+                        castLifecycleOwner.lifecycle.removeObserver(observer)
+                        onStopCastDiscovery()
+                    }
+                }
+
                 CastScreen(
                     capabilityState = uiState.castCapability,
+                    castSessionState = uiState.castSessionState,
+                    discoveredDevices = uiState.discoveredCastDevices,
+                    selectedDevice = uiState.selectedCastDevice,
+                    isScanning = uiState.isCastScanning,
+                    isServerRunning = uiState.isCastServerRunning,
+                    castFeedback = uiState.castFeedback,
                     onRecheck = onRefreshCast,
+                    onStartScan = onStartCastDiscovery,
+                    onStopScan = onStopCastDiscovery,
+                    onSelectDevice = onSelectCastDevice,
+                    onDisconnectDevice = onDisconnectCastDevice,
+                    onMediaSelected = onCastSelectedMedia,
+                    onTogglePlayPause = onToggleCastPlayPause,
+                    onSeekTo = onSeekCastTo,
+                    onStopPlayback = onStopCastPlayback,
+                    onClearFeedback = onClearCastFeedback,
                 )
             }
         }

@@ -1,13 +1,20 @@
 package com.pocketpilot.app
 
 import com.pocketpilot.app.ui.CapabilityUiState
+import com.pocketpilot.app.ui.CastFeedbackKind
 import com.pocketpilot.app.ui.MainUiState
 import com.pocketpilot.app.ui.MainViewModel
 import com.pocketpilot.app.ui.PocketPilotDestination
 import com.pocketpilot.app.ui.TabletFeedbackKind
 import com.pocketpilot.app.ui.TabletInputMode
 import com.pocketpilot.app.ui.TvFeedbackKind
+import com.pocketpilot.app.ui.components.formatMediaDuration
 import com.pocketpilot.core.cast.CastCapabilityChecker
+import com.pocketpilot.core.cast.CastDeviceInfo
+import com.pocketpilot.core.cast.CastMediaKind
+import com.pocketpilot.core.cast.CastSessionState
+import com.pocketpilot.core.cast.MediaCastController
+import com.pocketpilot.core.cast.UnsupportedCastFormatException
 import com.pocketpilot.core.data.model.CapabilityReport
 import com.pocketpilot.core.data.model.CapabilitySupport
 import com.pocketpilot.core.data.model.DeviceType
@@ -68,6 +75,7 @@ class MainViewModelTest {
     private lateinit var tvPairingController: FakeTvPairingController
     private lateinit var tvController: FakeTvController
     private lateinit var deviceKeyStore: FakeDeviceKeyStore
+    private lateinit var castController: FakeMediaCastController
 
     @Before
     fun setUp() {
@@ -82,6 +90,7 @@ class MainViewModelTest {
         tvPairingController = FakeTvPairingController()
         tvController = FakeTvController()
         deviceKeyStore = FakeDeviceKeyStore()
+        castController = FakeMediaCastController()
     }
 
     @After
@@ -100,6 +109,7 @@ class MainViewModelTest {
         tvPairingController = tvPairingController,
         tvController = tvController,
         deviceKeyStore = deviceKeyStore,
+        castController = castController,
         ioDispatcher = testDispatcher,
     )
 
@@ -656,6 +666,153 @@ class MainViewModelTest {
         assertNull(viewModel.uiState.value.snackbarMessage)
     }
 
+    @Test
+    fun castDiscoveryStartAndStopUpdateStateAndSyncDevices() = runTest {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isCastScanning)
+        assertTrue(viewModel.uiState.value.discoveredCastDevices.isEmpty())
+
+        val livingRoom = CastDeviceInfo(id = "cast-1", name = "Living Room TV", description = "Chromecast")
+        castController.devicesFlow.value = listOf(livingRoom)
+
+        viewModel.startCastDiscovery()
+        advanceUntilIdle()
+
+        assertEquals(1, castController.startDiscoveryCount)
+        assertTrue(viewModel.uiState.value.isCastScanning)
+        assertEquals(listOf(livingRoom), viewModel.uiState.value.discoveredCastDevices)
+
+        viewModel.stopCastDiscovery()
+        advanceUntilIdle()
+
+        assertEquals(1, castController.stopDiscoveryCount)
+        assertFalse(viewModel.uiState.value.isCastScanning)
+    }
+
+    @Test
+    fun selectAndDisconnectCastDeviceSyncStateAndSurfaceSelectionFailure() = runTest {
+        val tv = CastDeviceInfo(id = "cast-1", name = "Living Room TV", description = "Google TV")
+        castController.devicesFlow.value = listOf(tv)
+
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.selectCastDevice("cast-1")
+        advanceUntilIdle()
+
+        assertEquals("cast-1", castController.lastSelectedDeviceId)
+        assertEquals("Living Room TV", viewModel.uiState.value.selectedCastDevice?.name)
+        assertEquals(CastSessionState.Connected("Living Room TV"), viewModel.uiState.value.castSessionState)
+        assertNull(viewModel.uiState.value.castFeedback)
+
+        viewModel.disconnectCastDevice()
+        advanceUntilIdle()
+
+        assertEquals(1, castController.disconnectCount)
+        assertNull(viewModel.uiState.value.selectedCastDevice)
+        assertEquals(CastSessionState.Idle, viewModel.uiState.value.castSessionState)
+
+        castController.nextSelectResult = Result.failure(IllegalArgumentException("Gone"))
+        viewModel.selectCastDevice("missing-cast")
+        advanceUntilIdle()
+
+        val feedback = viewModel.uiState.value.castFeedback
+        assertNotNull(feedback)
+        assertEquals(CastFeedbackKind.ERROR, feedback?.kind)
+        assertEquals(MainViewModel.CAST_DEVICE_UNAVAILABLE_MESSAGE, feedback?.message)
+        assertEquals(MainViewModel.CAST_SELECT_ERROR_NEXT_STEP, feedback?.nextStep)
+    }
+
+    @Test
+    fun castSelectedMediaSuccessStartsServerAndUnsupportedFormatSurfacesHonestError() = runTest {
+        val tv = CastDeviceInfo(id = "cast-1", name = "Living Room TV")
+        castController.devicesFlow.value = listOf(tv)
+
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.selectCastDevice("cast-1")
+        advanceUntilIdle()
+
+        viewModel.castSelectedMedia("content://media/video/42")
+        advanceUntilIdle()
+
+        assertEquals("content://media/video/42", castController.lastCastUri)
+        assertTrue(viewModel.uiState.value.isCastServerRunning)
+        assertTrue(viewModel.uiState.value.castSessionState is CastSessionState.Playing)
+        assertNull(viewModel.uiState.value.castFeedback)
+
+        val formatError = UnsupportedCastFormatException(
+            reason = "Format not supported for casting.",
+            nextStep = "Try converting or picking an MP4 (H.264) or WebM video instead.",
+        )
+        castController.nextCastMediaResult = Result.failure(formatError)
+        viewModel.castSelectedMedia("content://media/video/bad.mkv")
+        advanceUntilIdle()
+
+        val feedback = viewModel.uiState.value.castFeedback
+        assertNotNull(feedback)
+        assertEquals(CastFeedbackKind.ERROR, feedback?.kind)
+        assertEquals("Format not supported for casting.", feedback?.message)
+        assertEquals(
+            "Try converting or picking an MP4 (H.264) or WebM video instead.",
+            feedback?.nextStep,
+        )
+
+        viewModel.clearCastFeedback()
+        assertNull(viewModel.uiState.value.castFeedback)
+    }
+
+    @Test
+    fun castPlaybackControlsToggleSeekAndStopResetServerIndicator() = runTest {
+        val tv = CastDeviceInfo(id = "cast-1", name = "Living Room TV")
+        castController.devicesFlow.value = listOf(tv)
+
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.selectCastDevice("cast-1")
+        viewModel.castSelectedMedia("content://media/audio/7")
+        advanceUntilIdle()
+
+        assertTrue(viewModel.uiState.value.isCastServerRunning)
+
+        viewModel.toggleCastPlayPause()
+        advanceUntilIdle()
+        val pausedState = viewModel.uiState.value.castSessionState as CastSessionState.Playing
+        assertTrue(pausedState.isPaused)
+
+        viewModel.toggleCastPlayPause()
+        advanceUntilIdle()
+        val resumedState = viewModel.uiState.value.castSessionState as CastSessionState.Playing
+        assertFalse(resumedState.isPaused)
+
+        viewModel.seekCastTo(45_000L)
+        advanceUntilIdle()
+        assertEquals(45_000L, castController.lastSeekPositionMs)
+
+        viewModel.seekCastTo(-5_000L)
+        advanceUntilIdle()
+        assertEquals(0L, castController.lastSeekPositionMs)
+
+        viewModel.stopCastPlayback()
+        advanceUntilIdle()
+        assertEquals(1, castController.stopCount)
+        assertFalse(viewModel.uiState.value.isCastServerRunning)
+        assertEquals(CastSessionState.Connected("Living Room TV"), viewModel.uiState.value.castSessionState)
+    }
+
+    @Test
+    fun formatMediaDurationFormatsHoursMinutesSecondsAndClampsNegative() {
+        assertEquals("0:00", formatMediaDuration(0L))
+        assertEquals("0:00", formatMediaDuration(-10_000L))
+        assertEquals("0:00", formatMediaDuration(999L))
+        assertEquals("1:05", formatMediaDuration(65_000L))
+        assertEquals("1:02:03", formatMediaDuration(3_723_000L))
+    }
+
     private class FakeSettingsRepository : SettingsRepository {
         val currentTheme = MutableStateFlow(ThemeMode.DARK)
         override val themeMode: Flow<ThemeMode> = currentTheme
@@ -913,6 +1070,115 @@ class MainViewModelTest {
         override fun removePinnedServerFingerprint(deviceId: String) {
             removedFingerprints += deviceId
             pins.remove(deviceId)
+        }
+    }
+
+    private class FakeMediaCastController : MediaCastController {
+        val sessionFlow = MutableStateFlow<CastSessionState>(CastSessionState.Idle)
+        val devicesFlow = MutableStateFlow<List<CastDeviceInfo>>(emptyList())
+        val selectedFlow = MutableStateFlow<CastDeviceInfo?>(null)
+        val serverRunningFlow = MutableStateFlow(false)
+
+        override val sessionState: StateFlow<CastSessionState> = sessionFlow
+        override val discoveredDevices: StateFlow<List<CastDeviceInfo>> = devicesFlow
+        override val selectedDevice: StateFlow<CastDeviceInfo?> = selectedFlow
+        override val isServerRunning: StateFlow<Boolean> = serverRunningFlow
+
+        var startDiscoveryCount = 0
+        var stopDiscoveryCount = 0
+        var disconnectCount = 0
+        var stopCount = 0
+        var lastSelectedDeviceId: String? = null
+        var lastCastUri: String? = null
+        var lastSeekPositionMs: Long? = null
+
+        var nextSelectResult: Result<Unit> = Result.success(Unit)
+        var nextCastMediaResult: Result<Unit> = Result.success(Unit)
+        var nextToggleResult: Result<Unit> = Result.success(Unit)
+        var nextSeekResult: Result<Unit> = Result.success(Unit)
+
+        override fun startDeviceDiscovery() {
+            startDiscoveryCount++
+        }
+
+        override fun stopDeviceDiscovery() {
+            stopDiscoveryCount++
+        }
+
+        override fun selectDevice(deviceId: String): Result<Unit> {
+            lastSelectedDeviceId = deviceId
+            if (nextSelectResult.isFailure) {
+                return nextSelectResult
+            }
+            val found = devicesFlow.value.firstOrNull { it.id == deviceId }
+                ?: return Result.failure(IllegalArgumentException("Cast device not found"))
+            val connected = found.copy(isConnected = true)
+            selectedFlow.value = connected
+            devicesFlow.value = devicesFlow.value.map {
+                it.copy(isConnected = it.id == deviceId)
+            }
+            sessionFlow.value = CastSessionState.Connected(connected.name)
+            return Result.success(Unit)
+        }
+
+        override fun disconnectDevice() {
+            disconnectCount++
+            serverRunningFlow.value = false
+            selectedFlow.value = null
+            devicesFlow.value = devicesFlow.value.map { it.copy(isConnected = false) }
+            sessionFlow.value = CastSessionState.Idle
+        }
+
+        override suspend fun castLocalMedia(uriString: String): Result<Unit> {
+            lastCastUri = uriString
+            if (nextCastMediaResult.isFailure) {
+                val error = nextCastMediaResult.exceptionOrNull()
+                serverRunningFlow.value = false
+                if (error is UnsupportedCastFormatException) {
+                    sessionFlow.value = CastSessionState.Error(
+                        reason = error.reason,
+                        nextStep = error.nextStep,
+                    )
+                }
+                return nextCastMediaResult
+            }
+            serverRunningFlow.value = true
+            sessionFlow.value = CastSessionState.Playing(
+                title = "Sample Media",
+                kind = if (uriString.contains("audio")) CastMediaKind.AUDIO else CastMediaKind.VIDEO,
+                isPaused = false,
+                positionMs = 1_000L,
+                durationMs = 120_000L,
+            )
+            return Result.success(Unit)
+        }
+
+        override suspend fun togglePlayPause(): Result<Unit> {
+            if (nextToggleResult.isFailure) return nextToggleResult
+            val current = sessionFlow.value as? CastSessionState.Playing
+                ?: return Result.failure(IllegalStateException("Nothing playing"))
+            sessionFlow.value = current.copy(isPaused = !current.isPaused)
+            return Result.success(Unit)
+        }
+
+        override suspend fun seekTo(positionMs: Long): Result<Unit> {
+            if (nextSeekResult.isFailure) return nextSeekResult
+            lastSeekPositionMs = positionMs
+            val current = sessionFlow.value as? CastSessionState.Playing
+                ?: return Result.failure(IllegalStateException("Nothing playing"))
+            sessionFlow.value = current.copy(positionMs = positionMs)
+            return Result.success(Unit)
+        }
+
+        override suspend fun stop() {
+            stopCount++
+            serverRunningFlow.value = false
+            val device = selectedFlow.value
+            sessionFlow.value = if (device != null) {
+                CastSessionState.Connected(device.name)
+            } else {
+                CastSessionState.Idle
+            }
         }
     }
 }
