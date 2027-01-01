@@ -460,6 +460,13 @@ class MainViewModel internal constructor(
         )
     }
 
+    fun onOpenSettingsFailed() {
+        setTabletFeedback(
+            kind = TabletFeedbackKind.ERROR,
+            message = OPEN_SETTINGS_FAILED_MESSAGE,
+        )
+    }
+
     fun startHid() {
         _uiState.update { it.copy(tabletFeedback = null) }
         hidController.start()
@@ -1073,7 +1080,11 @@ class MainViewModel internal constructor(
                         else -> setCastFeedback(
                             kind = CastFeedbackKind.ERROR,
                             message = mapCastFailure(error, CAST_MEDIA_ERROR_MESSAGE),
-                            nextStep = CAST_MEDIA_ERROR_NEXT_STEP,
+                            nextStep = if (error is IllegalStateException) {
+                                CAST_SELECT_ERROR_NEXT_STEP
+                            } else {
+                                CAST_MEDIA_ERROR_NEXT_STEP
+                            },
                         )
                     }
                 }
@@ -1087,6 +1098,14 @@ class MainViewModel internal constructor(
                 )
             }
         }
+    }
+
+    fun onCastPickerUnavailable() {
+        setCastFeedback(
+            kind = CastFeedbackKind.ERROR,
+            message = CAST_PICKER_UNAVAILABLE_MESSAGE,
+            nextStep = CAST_PICKER_UNAVAILABLE_NEXT_STEP,
+        )
     }
 
     fun toggleCastPlayPause() {
@@ -1299,6 +1318,8 @@ class MainViewModel internal constructor(
             "Discoverable permission was denied. Allow Nearby devices advertising to pair your tablet."
         const val HID_DISCOVERABLE_FAILED_MESSAGE =
             "Could not open the Bluetooth discoverable prompt on this phone."
+        const val OPEN_SETTINGS_FAILED_MESSAGE =
+            "Could not open app settings on this phone. Open Settings → Apps → PocketPilot manually."
         const val DEVICE_RENAME_ERROR_MESSAGE =
             "Could not rename that device right now. Please try again."
         const val DEVICE_FORGET_ERROR_MESSAGE =
@@ -1333,6 +1354,10 @@ class MainViewModel internal constructor(
             "Could not cast the selected file."
         const val CAST_MEDIA_ERROR_NEXT_STEP =
             "Pick an MP4/WebM video, MP3/M4A/WAV/FLAC audio file, or JPG/PNG/WebP/GIF photo."
+        const val CAST_PICKER_UNAVAILABLE_MESSAGE =
+            "Could not open the system file picker on this phone."
+        const val CAST_PICKER_UNAVAILABLE_NEXT_STEP =
+            "Make sure your phone's Files app is enabled, then try picking a file again."
         const val CAST_PLAYBACK_ERROR_MESSAGE =
             "Could not update playback on the TV. Check your Wi-Fi connection and try again."
         const val CAST_SEEK_ERROR_MESSAGE =

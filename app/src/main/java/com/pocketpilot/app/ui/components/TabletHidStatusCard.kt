@@ -52,6 +52,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -143,6 +144,7 @@ fun TabletHidStatusCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics(mergeDescendants = true) {
+                        heading()
                         contentDescription = statusCd
                     },
                 verticalAlignment = Alignment.CenterVertically,
@@ -202,10 +204,12 @@ fun TabletHidStatusCard(
                     is HidState.Unavailable -> HidDetailBox(
                         reason = current.reason,
                         nextStep = current.nextStep,
+                        isLiveRegion = true,
                     )
                     is HidState.Error -> HidDetailBox(
                         reason = current.reason,
                         nextStep = current.nextStep,
+                        isLiveRegion = true,
                     )
                 }
             }
@@ -322,6 +326,7 @@ private fun PairedDevicesSection(
                 text = stringResource(R.string.hid_paired_title),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { heading() },
             )
             TextButton(
                 onClick = {
@@ -563,8 +568,16 @@ fun TabletFeedbackBanner(
 private fun HidDetailBox(
     reason: String,
     nextStep: String,
+    isLiveRegion: Boolean = false,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        modifier = if (isLiveRegion) {
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+        } else {
+            Modifier
+        },
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Text(
             text = reason,
             style = MaterialTheme.typography.bodyMedium,
