@@ -813,6 +813,31 @@ class MainViewModelTest {
         assertEquals("1:02:03", formatMediaDuration(3_723_000L))
     }
 
+    @Test
+    fun m4PlainLanguageErrorsForSettingsPickerAndDisconnectedCast() = runTest {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.onOpenSettingsFailed()
+        assertEquals(
+            MainViewModel.OPEN_SETTINGS_FAILED_MESSAGE,
+            viewModel.uiState.value.tabletFeedback?.message,
+        )
+
+        viewModel.onCastPickerUnavailable()
+        val pickerFeedback = viewModel.uiState.value.castFeedback
+        assertEquals(MainViewModel.CAST_PICKER_UNAVAILABLE_MESSAGE, pickerFeedback?.message)
+        assertEquals(MainViewModel.CAST_PICKER_UNAVAILABLE_NEXT_STEP, pickerFeedback?.nextStep)
+
+        castController.nextCastMediaResult = Result.failure(IllegalStateException("RAW_INTERNAL_STATE"))
+        viewModel.castSelectedMedia("content://media/video/1")
+        advanceUntilIdle()
+
+        val castFeedback = viewModel.uiState.value.castFeedback
+        assertEquals(MainViewModel.CAST_NOT_CONNECTED_ERROR_MESSAGE, castFeedback?.message)
+        assertEquals(MainViewModel.CAST_SELECT_ERROR_NEXT_STEP, castFeedback?.nextStep)
+    }
+
     private class FakeSettingsRepository : SettingsRepository {
         val currentTheme = MutableStateFlow(ThemeMode.DARK)
         override val themeMode: Flow<ThemeMode> = currentTheme

@@ -48,6 +48,7 @@ fun CastScreen(
     onSelectDevice: (String) -> Unit,
     onDisconnectDevice: () -> Unit,
     onMediaSelected: (uriString: String) -> Unit,
+    onPickerUnavailable: () -> Unit,
     onTogglePlayPause: () -> Unit,
     onSeekTo: (positionMs: Long) -> Unit,
     onStopPlayback: () -> Unit,
@@ -128,6 +129,7 @@ fun CastScreen(
         ) {
             CastMediaPickerCard(
                 onMediaSelected = onMediaSelected,
+                onPickerUnavailable = onPickerUnavailable,
             )
         }
 

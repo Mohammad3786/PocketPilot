@@ -39,7 +39,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.pocketpilot.app.R
@@ -131,6 +134,7 @@ fun CapabilityCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics(mergeDescendants = true) {
+                        heading()
                         contentDescription = statusCd
                     },
                 verticalAlignment = Alignment.CenterVertically,
@@ -199,6 +203,7 @@ fun CapabilityCard(
                         CapabilityDetailBody(
                             reason = current.reason,
                             nextStep = current.nextStep,
+                            isError = true,
                         )
                     }
                 }
@@ -246,8 +251,16 @@ fun CapabilityCard(
 private fun CapabilityDetailBody(
     reason: String,
     nextStep: String,
+    isError: Boolean = false,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(
+        modifier = if (isError) {
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+        } else {
+            Modifier
+        },
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
         Text(
             text = reason,
             style = MaterialTheme.typography.bodyLarge,

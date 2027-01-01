@@ -395,7 +395,12 @@ private fun RenameDeviceDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.device_rename_title)) },
+        title = {
+            Text(
+                text = stringResource(R.string.device_rename_title),
+                modifier = Modifier.semantics { heading() },
+            )
+        },
         text = {
             OutlinedTextField(
                 value = nameInput,
@@ -444,7 +449,12 @@ private fun ForgetDeviceDialog(
     }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(text = stringResource(R.string.device_forget_title)) },
+        title = {
+            Text(
+                text = stringResource(R.string.device_forget_title),
+                modifier = Modifier.semantics { heading() },
+            )
+        },
         text = {
             Text(text = stringResource(bodyRes, deviceName))
         },

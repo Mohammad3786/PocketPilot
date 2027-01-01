@@ -143,6 +143,7 @@ fun CastDeviceCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics(mergeDescendants = true) {
+                        heading()
                         contentDescription = statusCd
                     },
                 verticalAlignment = Alignment.CenterVertically,
@@ -165,9 +166,7 @@ fun CastDeviceCard(
                     text = stringResource(R.string.cast_devices_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { heading() },
+                    modifier = Modifier.weight(1f),
                 )
                 CastStatusBadge(spec = badge)
             }

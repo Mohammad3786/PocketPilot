@@ -1,5 +1,6 @@
 package com.pocketpilot.app.ui.components
 
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +44,7 @@ private val AUDIO_MIME_TYPES = arrayOf("audio/*")
 fun CastMediaPickerCard(
     onMediaSelected: (uriString: String) -> Unit,
     modifier: Modifier = Modifier,
+    onPickerUnavailable: () -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     val documentLauncher = rememberLauncherForActivityResult(
@@ -50,6 +52,17 @@ fun CastMediaPickerCard(
     ) { uri ->
         if (uri != null) {
             onMediaSelected(uri.toString())
+        }
+    }
+
+    val launchPicker: (Array<String>) -> Unit = { mimeTypes ->
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        try {
+            documentLauncher.launch(mimeTypes)
+        } catch (_: ActivityNotFoundException) {
+            onPickerUnavailable()
+        } catch (_: Exception) {
+            onPickerUnavailable()
         }
     }
 
@@ -89,30 +102,21 @@ fun CastMediaPickerCard(
                     icon = Icons.Outlined.Image,
                     label = stringResource(R.string.cast_picker_photo),
                     contentDesc = stringResource(R.string.cast_picker_photo_cd),
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        documentLauncher.launch(IMAGE_MIME_TYPES)
-                    },
+                    onClick = { launchPicker(IMAGE_MIME_TYPES) },
                     modifier = Modifier.weight(1f),
                 )
                 MediaKindPickerButton(
                     icon = Icons.Outlined.Movie,
                     label = stringResource(R.string.cast_picker_video),
                     contentDesc = stringResource(R.string.cast_picker_video_cd),
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        documentLauncher.launch(VIDEO_MIME_TYPES)
-                    },
+                    onClick = { launchPicker(VIDEO_MIME_TYPES) },
                     modifier = Modifier.weight(1f),
                 )
                 MediaKindPickerButton(
                     icon = Icons.Outlined.MusicNote,
                     label = stringResource(R.string.cast_picker_music),
                     contentDesc = stringResource(R.string.cast_picker_music_cd),
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        documentLauncher.launch(AUDIO_MIME_TYPES)
-                    },
+                    onClick = { launchPicker(AUDIO_MIME_TYPES) },
                     modifier = Modifier.weight(1f),
                 )
             }

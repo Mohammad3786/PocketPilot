@@ -50,7 +50,9 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
@@ -94,6 +96,7 @@ fun TabletScreen(
     onPermissionDenied: () -> Unit,
     onDiscoverableDenied: () -> Unit,
     onDiscoverableFailed: () -> Unit,
+    onOpenSettingsFailed: () -> Unit,
     onStartHid: () -> Unit,
     onStopHid: () -> Unit,
     onRefreshBondedDevices: () -> Unit,
@@ -139,6 +142,8 @@ fun TabletScreen(
             discoverableLauncher.launch(intent)
         } catch (_: ActivityNotFoundException) {
             onDiscoverableFailed()
+        } catch (_: Exception) {
+            onDiscoverableFailed()
         }
     }
 
@@ -176,7 +181,9 @@ fun TabletScreen(
         try {
             context.startActivity(intent)
         } catch (_: ActivityNotFoundException) {
-            onDiscoverableFailed()
+            onOpenSettingsFailed()
+        } catch (_: Exception) {
+            onOpenSettingsFailed()
         }
     }
 
@@ -356,7 +363,9 @@ private fun BluetoothPermissionDeniedBanner(
     }
 
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { liveRegion = LiveRegionMode.Polite },
         shape = RoundedCornerShape(14.dp),
         color = semantic.warningContainer,
         contentColor = semantic.onWarningContainer,

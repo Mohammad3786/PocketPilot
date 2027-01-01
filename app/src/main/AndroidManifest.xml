@@ -1,14 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Zero extra permissions declared here. No INTERNET, no ads, no tracking. -->
-    <!-- Core modules declare only BLUETOOTH_CONNECT, legacy BLUETOOTH (<=30), -->
-    <!-- ACCESS_NETWORK_STATE, and ACCESS_WIFI_STATE for M0 capability checks. -->
+    <!-- Zero extra permissions declared in :app. Minimal permissions merged from core modules: -->
+    <!-- :core-hid  -> BLUETOOTH_CONNECT, BLUETOOTH_ADVERTISE, legacy BLUETOOTH / BLUETOOTH_ADMIN (<=30) -->
+    <!-- :core-tv   -> INTERNET (local Wi-Fi TV control only), ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE, CHANGE_WIFI_MULTICAST_STATE -->
+    <!-- :core-cast -> INTERNET (local Wi-Fi Cast stream only), ACCESS_NETWORK_STATE, ACCESS_WIFI_STATE -->
+    <!-- Zero ads, zero tracking, zero storage permissions, zero location permissions. -->
 
     <application
         android:name=".PocketPilotApplication"
         android:allowBackup="false"
         android:dataExtractionRules="@xml/data_extraction_rules"
+        android:fullBackupContent="@xml/backup_rules"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"

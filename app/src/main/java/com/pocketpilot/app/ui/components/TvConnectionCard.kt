@@ -142,6 +142,7 @@ fun TvConnectionCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .semantics(mergeDescendants = true) {
+                        heading()
                         contentDescription = statusCd
                     },
                 verticalAlignment = Alignment.CenterVertically,
@@ -164,9 +165,7 @@ fun TvConnectionCard(
                     text = stringResource(R.string.tv_card_title),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { heading() },
+                    modifier = Modifier.weight(1f),
                 )
                 TvStatusBadge(spec = badge)
             }
@@ -242,6 +241,7 @@ fun TvConnectionCard(
                         TvDetailBox(
                             reason = state.reason,
                             nextStep = stringResource(R.string.tv_needs_pairing_next_step),
+                            isLiveRegion = true,
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -286,6 +286,7 @@ fun TvConnectionCard(
                     is TvConnectionState.Error -> TvDetailBox(
                         reason = state.reason,
                         nextStep = state.nextStep,
+                        isLiveRegion = true,
                     )
                 }
             }
@@ -793,8 +794,16 @@ fun TvFeedbackBanner(
 private fun TvDetailBox(
     reason: String,
     nextStep: String,
+    isLiveRegion: Boolean = false,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        modifier = if (isLiveRegion) {
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+        } else {
+            Modifier
+        },
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         Text(
             text = reason,
             style = MaterialTheme.typography.bodyMedium,
