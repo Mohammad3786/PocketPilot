@@ -1,1 +1,2 @@
-# Keep rules for :core-cast (empty in M0)
+# Keep rules for :core-cast
+-keep class com.pocketpilot.core.cast.PocketPilotCastOptionsProvider { *; }
