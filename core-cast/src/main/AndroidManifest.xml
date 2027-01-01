@@ -1,5 +1,12 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- Normal read-only network state check for Cast readiness in M0 (no HTTP server or INTERNET in M0) -->
+    <!-- Local Cast discovery and single-file LAN HTTP server only; zero cloud endpoints. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+
+    <application>
+        <meta-data
+            android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
+            android:value="com.pocketpilot.core.cast.PocketPilotCastOptionsProvider" />
+    </application>
 </manifest>

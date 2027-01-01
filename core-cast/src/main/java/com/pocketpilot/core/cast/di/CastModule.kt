@@ -2,7 +2,7 @@ package com.pocketpilot.core.cast.di
 
 import com.pocketpilot.core.cast.AndroidCastCapabilityChecker
 import com.pocketpilot.core.cast.CastCapabilityChecker
-import com.pocketpilot.core.cast.IdleMediaCastController
+import com.pocketpilot.core.cast.GoogleCastMediaController
 import com.pocketpilot.core.cast.MediaCastController
 import dagger.Binds
 import dagger.Module
@@ -23,6 +23,6 @@ abstract class CastModule {
     @Binds
     @Singleton
     abstract fun bindMediaCastController(
-        impl: IdleMediaCastController,
+        impl: GoogleCastMediaController,
     ): MediaCastController
 }
