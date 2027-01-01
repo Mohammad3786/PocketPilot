@@ -28,6 +28,9 @@ dependencies {
     api(project(":core-data"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.google.cast.framework)
+    implementation(libs.androidx.mediarouter)
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
 
