@@ -1,0 +1,64 @@
+name: Build & Release APKs
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle 8.8
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.8"
+
+      - name: Run unit tests, lint, and build debug + R8 release APKs
+        run: gradle :app:lintDebug testDebugUnitTest :app:assembleDebug :app:assembleRelease --console=plain
+
+      - name: Prepare versioned APK filenames
+        run: |
+          mkdir -p dist
+          TAG="${GITHUB_REF_NAME}"
+          if [[ "${GITHUB_REF_TYPE}" != "tag" ]]; then
+            TAG="v1.0.0-${GITHUB_SHA::7}"
+          fi
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/PocketPilot-${TAG}-debug.apk"
+          cp app/build/outputs/apk/release/app-release-unsigned.apk "dist/PocketPilot-${TAG}-release-unsigned.apk"
+          sha256sum dist/*.apk > dist/SHA256SUMS.txt
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pocketpilot-apks
+          path: dist/*
+
+      - name: Attach APKs to GitHub Release (tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" dist/* --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" dist/* \
+              --title "PocketPilot ${GITHUB_REF_NAME}" \
+              --notes "100% free, no ads, no subscriptions, no accounts, no cloud server. Install the debug APK directly or sign the 4.6 MB R8 release APK with your own keystore (see README.md)."
+          fi
