@@ -1,40 +1,67 @@
 package com.pocketpilot.app.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cast
-import androidx.compose.material.icons.outlined.LiveTv
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.pocketpilot.app.R
 import com.pocketpilot.app.ui.CapabilityUiState
+import com.pocketpilot.app.ui.CastFeedback
 import com.pocketpilot.app.ui.components.CapabilityCard
-import com.pocketpilot.app.ui.components.ConnectionEmptyState
+import com.pocketpilot.app.ui.components.CastDeviceCard
+import com.pocketpilot.app.ui.components.CastErrorBanner
+import com.pocketpilot.app.ui.components.CastFeedbackBanner
+import com.pocketpilot.app.ui.components.CastMediaPickerCard
+import com.pocketpilot.app.ui.components.CastNowPlayingCard
+import com.pocketpilot.app.ui.components.ScreenMirrorCard
+import com.pocketpilot.core.cast.CastDeviceInfo
+import com.pocketpilot.core.cast.CastSessionState
+
+private const val CAST_SECTION_TRANSITION_MS = 200
 
 @Composable
 fun CastScreen(
     capabilityState: CapabilityUiState,
+    castSessionState: CastSessionState,
+    discoveredDevices: List<CastDeviceInfo>,
+    selectedDevice: CastDeviceInfo?,
+    isScanning: Boolean,
+    isServerRunning: Boolean,
+    castFeedback: CastFeedback?,
     onRecheck: () -> Unit,
+    onStartScan: () -> Unit,
+    onStopScan: () -> Unit,
+    onSelectDevice: (String) -> Unit,
+    onDisconnectDevice: () -> Unit,
+    onMediaSelected: (uriString: String) -> Unit,
+    onTogglePlayPause: () -> Unit,
+    onSeekTo: (positionMs: Long) -> Unit,
+    onStopPlayback: () -> Unit,
+    onClearFeedback: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val showMediaPicker = selectedDevice != null ||
+        castSessionState is CastSessionState.Connected ||
+        castSessionState is CastSessionState.Preparing ||
+        castSessionState is CastSessionState.Playing
+    val showNowPlaying = castSessionState is CastSessionState.Preparing ||
+        castSessionState is CastSessionState.Playing
+    val sessionError = castSessionState as? CastSessionState.Error
+
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -45,6 +72,7 @@ fun CastScreen(
         ScreenHeader(
             title = stringResource(R.string.cast_header_title),
             subtitle = stringResource(R.string.cast_header_subtitle),
+            sectionLabel = stringResource(R.string.cast_m3_section_label),
         )
 
         CapabilityCard(
@@ -54,41 +82,56 @@ fun CastScreen(
             onRecheck = onRecheck,
         )
 
-        ConnectionEmptyState(
-            milestoneLabel = stringResource(R.string.cast_empty_milestone),
-            title = stringResource(R.string.cast_empty_title),
-            body = stringResource(R.string.cast_empty_body),
+        if (castFeedback != null) {
+            CastFeedbackBanner(
+                feedback = castFeedback,
+                onDismiss = onClearFeedback,
+            )
+        }
+
+        if (sessionError != null && (castFeedback == null || castFeedback.message != sessionError.reason)) {
+            CastErrorBanner(
+                reason = sessionError.reason,
+                nextStep = sessionError.nextStep,
+            )
+        }
+
+        CastDeviceCard(
+            sessionState = castSessionState,
+            discoveredDevices = discoveredDevices,
+            selectedDevice = selectedDevice,
+            isScanning = isScanning,
+            isServerRunning = isServerRunning,
+            onStartScan = onStartScan,
+            onStopScan = onStopScan,
+            onSelectDevice = onSelectDevice,
+            onDisconnect = onDisconnectDevice,
         )
 
-        // PRD streaming-app DRM notice
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        AnimatedVisibility(
+            visible = showNowPlaying,
+            enter = fadeIn(animationSpec = tween(CAST_SECTION_TRANSITION_MS)),
+            exit = fadeOut(animationSpec = tween(CAST_SECTION_TRANSITION_MS)),
         ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.LiveTv,
-                    contentDescription = null,
-                    modifier = Modifier.size(20.dp),
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text(
-                        text = stringResource(R.string.cast_drm_note_title),
-                        style = MaterialTheme.typography.titleSmall,
-                    )
-                    Text(
-                        text = stringResource(R.string.cast_drm_note_body),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                }
-            }
+            CastNowPlayingCard(
+                sessionState = castSessionState,
+                onTogglePlayPause = onTogglePlayPause,
+                onSeekTo = onSeekTo,
+                onStop = onStopPlayback,
+            )
         }
+
+        AnimatedVisibility(
+            visible = showMediaPicker,
+            enter = fadeIn(animationSpec = tween(CAST_SECTION_TRANSITION_MS)),
+            exit = fadeOut(animationSpec = tween(CAST_SECTION_TRANSITION_MS)),
+        ) {
+            CastMediaPickerCard(
+                onMediaSelected = onMediaSelected,
+            )
+        }
+
+        ScreenMirrorCard()
 
         Spacer(modifier = Modifier.height(8.dp))
     }

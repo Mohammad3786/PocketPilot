@@ -1,6 +1,8 @@
 package com.pocketpilot.app.ui
 
 import androidx.compose.runtime.Immutable
+import com.pocketpilot.core.cast.CastDeviceInfo
+import com.pocketpilot.core.cast.CastSessionState
 import com.pocketpilot.core.data.model.DeviceType
 import com.pocketpilot.core.data.model.SavedDevice
 import com.pocketpilot.core.data.model.ThemeMode
@@ -36,6 +38,18 @@ enum class TvFeedbackKind {
 data class TvFeedback(
     val kind: TvFeedbackKind,
     val message: String,
+)
+
+enum class CastFeedbackKind {
+    WARNING,
+    ERROR,
+}
+
+@Immutable
+data class CastFeedback(
+    val kind: CastFeedbackKind,
+    val message: String,
+    val nextStep: String? = null,
 )
 
 @Immutable
@@ -75,6 +89,12 @@ data class MainUiState(
     val tvFeedback: TvFeedback? = null,
     val isSendingTvText: Boolean = false,
     val tvTextSendSuccessVersion: Int = 0,
+    val castSessionState: CastSessionState = CastSessionState.Idle,
+    val discoveredCastDevices: List<CastDeviceInfo> = emptyList(),
+    val selectedCastDevice: CastDeviceInfo? = null,
+    val isCastServerRunning: Boolean = false,
+    val isCastScanning: Boolean = false,
+    val castFeedback: CastFeedback? = null,
     val snackbarMessage: TransientMessage? = null,
 ) {
     val selectedDevice: SavedDevice?
