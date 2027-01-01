@@ -1,10 +1,12 @@
 package com.pocketpilot.app
 
 import com.pocketpilot.app.ui.CapabilityUiState
+import com.pocketpilot.app.ui.MainUiState
 import com.pocketpilot.app.ui.MainViewModel
 import com.pocketpilot.app.ui.PocketPilotDestination
 import com.pocketpilot.app.ui.TabletFeedbackKind
 import com.pocketpilot.app.ui.TabletInputMode
+import com.pocketpilot.app.ui.TvFeedbackKind
 import com.pocketpilot.core.cast.CastCapabilityChecker
 import com.pocketpilot.core.data.model.CapabilityReport
 import com.pocketpilot.core.data.model.CapabilitySupport
@@ -13,6 +15,7 @@ import com.pocketpilot.core.data.model.SavedDevice
 import com.pocketpilot.core.data.model.ThemeMode
 import com.pocketpilot.core.data.repository.DeviceRepository
 import com.pocketpilot.core.data.repository.SettingsRepository
+import com.pocketpilot.core.data.security.DeviceKeyStore
 import com.pocketpilot.core.hid.BondedHidHost
 import com.pocketpilot.core.hid.HidCapabilityChecker
 import com.pocketpilot.core.hid.HidController
@@ -20,7 +23,17 @@ import com.pocketpilot.core.hid.HidMouseButton
 import com.pocketpilot.core.hid.HidShortcut
 import com.pocketpilot.core.hid.HidSpecialKey
 import com.pocketpilot.core.hid.HidState
+import com.pocketpilot.core.tv.DiscoveredTv
+import com.pocketpilot.core.tv.TvConnectionState
+import com.pocketpilot.core.tv.TvController
+import com.pocketpilot.core.tv.TvDeviceStatus
+import com.pocketpilot.core.tv.TvDiscovery
+import com.pocketpilot.core.tv.TvKey
 import com.pocketpilot.core.tv.TvNetworkCapabilityChecker
+import com.pocketpilot.core.tv.TvPairingController
+import com.pocketpilot.core.tv.TvPairingState
+import java.security.KeyStore
+import java.security.cert.X509Certificate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -51,6 +64,10 @@ class MainViewModelTest {
     private lateinit var tvChecker: FakeTvNetworkCapabilityChecker
     private lateinit var castChecker: FakeCastCapabilityChecker
     private lateinit var hidController: FakeHidController
+    private lateinit var tvDiscovery: FakeTvDiscovery
+    private lateinit var tvPairingController: FakeTvPairingController
+    private lateinit var tvController: FakeTvController
+    private lateinit var deviceKeyStore: FakeDeviceKeyStore
 
     @Before
     fun setUp() {
@@ -61,6 +78,10 @@ class MainViewModelTest {
         tvChecker = FakeTvNetworkCapabilityChecker()
         castChecker = FakeCastCapabilityChecker()
         hidController = FakeHidController()
+        tvDiscovery = FakeTvDiscovery()
+        tvPairingController = FakeTvPairingController()
+        tvController = FakeTvController()
+        deviceKeyStore = FakeDeviceKeyStore()
     }
 
     @After
@@ -75,6 +96,10 @@ class MainViewModelTest {
         tvNetworkCapabilityChecker = tvChecker,
         castCapabilityChecker = castChecker,
         hidController = hidController,
+        tvDiscovery = tvDiscovery,
+        tvPairingController = tvPairingController,
+        tvController = tvController,
+        deviceKeyStore = deviceKeyStore,
         ioDispatcher = testDispatcher,
     )
 
@@ -416,6 +441,221 @@ class MainViewModelTest {
         )
     }
 
+    @Test
+    fun tvDiscoveryStartStopAndErrorStateFlowToUi() = runTest {
+        val tv = DiscoveredTv(id = "tv-abc", name = "Living Room TV", host = "192.168.1.40", port = 6467)
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.startTvDiscovery()
+        advanceUntilIdle()
+        assertEquals(1, tvDiscovery.startCount)
+        assertTrue(viewModel.uiState.value.isTvScanning)
+
+        tvDiscovery.discoveredFlow.value = listOf(tv)
+        advanceUntilIdle()
+        assertEquals(listOf(tv), viewModel.uiState.value.discoveredTvs)
+
+        tvDiscovery.errorFlow.value = "Discovery failed."
+        advanceUntilIdle()
+        assertEquals("Discovery failed.", viewModel.uiState.value.tvDiscoveryError)
+
+        viewModel.stopTvDiscovery()
+        advanceUntilIdle()
+        assertEquals(1, tvDiscovery.stopCount)
+        assertFalse(viewModel.uiState.value.isTvScanning)
+    }
+
+    @Test
+    fun tvPairingSuccessAutoSavesPreservingCustomNameUpdatesIpAndConnects() = runTest {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        val tvV1 = DiscoveredTv(id = "tv-living", name = "Android TV", host = "192.168.1.10", port = 6467)
+        tvPairingController.stateFlow.value = TvPairingState.Paired(tvV1)
+        advanceUntilIdle()
+
+        val firstSaved = deviceRepo.devices.value.single()
+        assertEquals("tv-living", firstSaved.id)
+        assertEquals("Android TV", firstSaved.name)
+        assertEquals(DeviceType.TV, firstSaved.type)
+        assertEquals("192.168.1.10", firstSaved.addressHint)
+        assertEquals("tv-living", tvController.lastConnectedDevice?.id)
+        assertEquals(TvConnectionState.Connected("Android TV"), viewModel.uiState.value.tvConnectionState)
+        assertEquals(1, tvDiscovery.stopCount)
+
+        // Rename the TV, then re-pair from a new DHCP IP address.
+        viewModel.renameDevice("tv-living", "Cinema TV")
+        advanceUntilIdle()
+        tvPairingController.stateFlow.value = TvPairingState.Idle
+        advanceUntilIdle()
+
+        val tvV2 = DiscoveredTv(id = "tv-living", name = "Android TV", host = "192.168.1.99", port = 6467)
+        tvPairingController.stateFlow.value = TvPairingState.Paired(tvV2)
+        advanceUntilIdle()
+
+        val updated = deviceRepo.devices.value.single()
+        assertEquals("Cinema TV", updated.name)
+        assertEquals("192.168.1.99", updated.addressHint)
+        assertEquals("192.168.1.99", tvController.lastConnectedDevice?.addressHint)
+    }
+
+    @Test
+    fun manualTvPairingValidatesHostAndReusesSavedTvId() = runTest {
+        val existing = SavedDevice("tv-saved", "Den TV", DeviceType.TV, "192.168.1.50")
+        deviceRepo.devices.value = listOf(existing)
+        tvChecker.nextReport = tvChecker.nextReport.copy(support = CapabilitySupport.DISABLED)
+
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.beginManualTvPairing("Bad", "   ")
+        advanceUntilIdle()
+        assertNull(tvPairingController.lastBegunTv)
+        assertEquals(MainViewModel.TV_INVALID_HOST_MESSAGE, viewModel.uiState.value.tvFeedback?.message)
+
+        viewModel.beginManualTvPairing("Bad", "192.168.1.50 extra")
+        advanceUntilIdle()
+        assertNull(tvPairingController.lastBegunTv)
+
+        viewModel.beginManualTvPairing("", "192.168.1.50")
+        advanceUntilIdle()
+        val begun = tvPairingController.lastBegunTv
+        assertNotNull(begun)
+        assertEquals("tv-saved", begun?.id)
+        assertEquals("Den TV", begun?.name)
+        assertEquals("192.168.1.50", begun?.host)
+    }
+
+    @Test
+    fun sendTvKeyAndTextUpdateVersionOnlyOnSuccessAndHideRawErrors() = runTest {
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.sendTvKey(TvKey.VOLUME_UP)
+        advanceUntilIdle()
+        assertEquals(TvKey.VOLUME_UP, tvController.lastKey)
+        assertNull(viewModel.uiState.value.tvFeedback)
+
+        tvController.nextKeyResult = Result.failure(IllegalStateException("RAW_SECRET_KEY_ERR"))
+        viewModel.sendTvKey(TvKey.OK)
+        advanceUntilIdle()
+        assertEquals(TvFeedbackKind.ERROR, viewModel.uiState.value.tvFeedback?.kind)
+        assertFalse(viewModel.uiState.value.tvFeedback?.message?.contains("RAW_SECRET_KEY_ERR") == true)
+
+        // Text send success advances version and clears prior error feedback.
+        viewModel.sendTvText("secret search query")
+        advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.tvTextSendSuccessVersion)
+        assertNull(viewModel.uiState.value.tvFeedback)
+
+        // Failure leaves version unchanged and never leaks raw error or typed text.
+        tvController.nextTextResult = Result.failure(RuntimeException("RAW_PROTO_FAIL_secret search query"))
+        viewModel.sendTvText("another secret")
+        advanceUntilIdle()
+        assertEquals(1, viewModel.uiState.value.tvTextSendSuccessVersion)
+        val err = viewModel.uiState.value.tvFeedback
+        assertNotNull(err)
+        assertEquals(MainViewModel.TV_SEND_TEXT_ERROR_MESSAGE, err?.message)
+        assertFalse(err?.message?.contains("RAW_PROTO_FAIL") == true)
+        assertFalse(err?.message?.contains("another secret") == true)
+    }
+
+    @Test
+    fun forgetActiveTvRemovesPinnedFingerprintAndDisconnects() = runTest {
+        val tv = SavedDevice("tv-1", "Living Room TV", DeviceType.TV, "192.168.1.25")
+        deviceRepo.devices.value = listOf(tv)
+
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        assertEquals(TvConnectionState.Connected("Living Room TV"), viewModel.uiState.value.tvConnectionState)
+
+        viewModel.forgetDevice("tv-1")
+        advanceUntilIdle()
+
+        assertTrue(deviceRepo.devices.value.isEmpty())
+        assertEquals(listOf("tv-1"), deviceKeyStore.removedFingerprints)
+        assertEquals(1, tvController.disconnectCount)
+        assertEquals(TvConnectionState.Disconnected, viewModel.uiState.value.tvConnectionState)
+    }
+
+    @Test
+    fun needsPairingIsSurfacedHonestlyAndRepairTargetsSavedTvId() = runTest {
+        val tv = SavedDevice("tv-pin", "Bedroom TV", DeviceType.TV, "192.168.1.33")
+        deviceRepo.devices.value = listOf(tv)
+        tvChecker.nextReport = tvChecker.nextReport.copy(support = CapabilitySupport.DISABLED)
+
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        tvController.stateFlow.value = TvConnectionState.NeedsPairing(
+            deviceName = "Bedroom TV",
+            reason = "The TV's security certificate changed.",
+        )
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.tvConnectionState is TvConnectionState.NeedsPairing)
+
+        viewModel.repairActiveTv()
+        advanceUntilIdle()
+        assertEquals("tv-pin", tvPairingController.lastBegunTv?.id)
+        assertEquals("192.168.1.33", tvPairingController.lastBegunTv?.host)
+    }
+
+    @Test
+    fun displayNameForReturnsRenamedNameOrFallback() {
+        val state = MainUiState(
+            savedDevices = listOf(
+                SavedDevice("AA:BB:CC:DD:EE:FF", "Study Tablet", DeviceType.TABLET, "EE:FF"),
+                SavedDevice("tv-1", "Cinema TV", DeviceType.TV, "192.168.1.10"),
+            ),
+        )
+        assertEquals("Study Tablet", state.displayNameFor("aa:bb:cc:dd:ee:ff", "Galaxy Tab"))
+        assertEquals("Cinema TV", state.displayNameFor("tv-1", "Android TV"))
+        assertEquals("Unknown Device", state.displayNameFor("missing", "Unknown Device"))
+        assertEquals("Fallback Name", state.displayNameFor("", "Fallback Name"))
+    }
+
+    @Test
+    fun autoReconnectRunsOnceAndRespectsManualDisconnect() = runTest {
+        val tv = SavedDevice("tv-auto", "Living Room TV", DeviceType.TV, "192.168.1.20")
+        deviceRepo.devices.value = listOf(tv)
+
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+        assertEquals(1, tvController.connectCount)
+        assertEquals("tv-auto", tvController.lastConnectedDevice?.id)
+
+        // Manual disconnect + capability refresh must NOT trigger a second auto-reconnect.
+        viewModel.disconnectTv()
+        advanceUntilIdle()
+        assertEquals(1, tvController.disconnectCount)
+
+        viewModel.refreshTvCapability()
+        advanceUntilIdle()
+        assertEquals(1, tvController.connectCount)
+    }
+
+    @Test
+    fun connectSavedTabletFromAnotherTabEmitsSnackbarHint() = runTest {
+        val tablet = SavedDevice("AA:BB", "Study Tablet", DeviceType.TABLET, "AA:BB")
+        deviceRepo.devices.value = listOf(tablet)
+
+        val viewModel = createViewModel()
+        advanceUntilIdle()
+
+        viewModel.connectSavedTablet(tablet, currentRoute = PocketPilotDestination.TV.route)
+        advanceUntilIdle()
+
+        val snackbar = viewModel.uiState.value.snackbarMessage
+        assertNotNull(snackbar)
+        assertEquals(MainViewModel.HID_START_FIRST_MESSAGE, snackbar?.message)
+        assertEquals(PocketPilotDestination.TABLET.route, snackbar?.targetRoute)
+        assertEquals(MainViewModel.SNACKBAR_ACTION_OPEN_TABLET, snackbar?.actionLabel)
+
+        viewModel.dismissSnackbar()
+        assertNull(viewModel.uiState.value.snackbarMessage)
+    }
+
     private class FakeSettingsRepository : SettingsRepository {
         val currentTheme = MutableStateFlow(ThemeMode.DARK)
         override val themeMode: Flow<ThemeMode> = currentTheme
@@ -563,6 +803,116 @@ class MainViewModelTest {
                 lastMouseButtonsMask = buttonsMask
             }
             return nextMouseButtonStateResult
+        }
+    }
+
+    private class FakeTvDiscovery : TvDiscovery {
+        val discoveredFlow = MutableStateFlow<List<DiscoveredTv>>(emptyList())
+        val scanningFlow = MutableStateFlow(false)
+        val errorFlow = MutableStateFlow<String?>(null)
+
+        override val discoveredTvs: StateFlow<List<DiscoveredTv>> = discoveredFlow
+        override val isScanning: StateFlow<Boolean> = scanningFlow
+        override val discoveryError: StateFlow<String?> = errorFlow
+
+        var startCount = 0
+        var stopCount = 0
+
+        override fun startDiscovery() {
+            startCount++
+            scanningFlow.value = true
+        }
+
+        override fun stopDiscovery() {
+            stopCount++
+            scanningFlow.value = false
+        }
+    }
+
+    private class FakeTvPairingController : TvPairingController {
+        val stateFlow = MutableStateFlow<TvPairingState>(TvPairingState.Idle)
+        override val pairingState: StateFlow<TvPairingState> = stateFlow
+
+        var lastBegunTv: DiscoveredTv? = null
+        var lastSubmittedCode: String? = null
+        var cancelCount = 0
+
+        override suspend fun beginPairing(tv: DiscoveredTv): Result<Unit> {
+            lastBegunTv = tv
+            stateFlow.value = TvPairingState.AwaitingCode(tv.name, tv.host)
+            return Result.success(Unit)
+        }
+
+        override suspend fun submitPairingCode(code: String): Result<Unit> {
+            lastSubmittedCode = code
+            val tv = lastBegunTv ?: return Result.failure(IllegalStateException("No pairing session"))
+            stateFlow.value = TvPairingState.Paired(tv)
+            return Result.success(Unit)
+        }
+
+        override fun cancelPairing() {
+            cancelCount++
+            stateFlow.value = TvPairingState.Idle
+        }
+    }
+
+    private class FakeTvController : TvController {
+        val stateFlow = MutableStateFlow<TvConnectionState>(TvConnectionState.Disconnected)
+        val statusFlow = MutableStateFlow(TvDeviceStatus())
+
+        override val connectionState: StateFlow<TvConnectionState> = stateFlow
+        override val deviceStatus: StateFlow<TvDeviceStatus> = statusFlow
+
+        var connectCount = 0
+        var disconnectCount = 0
+        var lastConnectedDevice: SavedDevice? = null
+        var lastKey: TvKey? = null
+        var nextConnectResult: Result<Unit> = Result.success(Unit)
+        var nextKeyResult: Result<Unit> = Result.success(Unit)
+        var nextTextResult: Result<Unit> = Result.success(Unit)
+
+        override suspend fun connect(device: SavedDevice): Result<Unit> {
+            connectCount++
+            lastConnectedDevice = device
+            if (nextConnectResult.isSuccess) {
+                stateFlow.value = TvConnectionState.Connected(device.name)
+            }
+            return nextConnectResult
+        }
+
+        override suspend fun disconnect() {
+            disconnectCount++
+            stateFlow.value = TvConnectionState.Disconnected
+        }
+
+        override suspend fun sendKey(key: TvKey): Result<Unit> {
+            if (nextKeyResult.isSuccess) {
+                lastKey = key
+            }
+            return nextKeyResult
+        }
+
+        override suspend fun sendText(text: String): Result<Unit> = nextTextResult
+    }
+
+    private class FakeDeviceKeyStore : DeviceKeyStore {
+        val removedFingerprints = mutableListOf<String>()
+        private val pins = mutableMapOf<String, String>()
+
+        override fun hasKey(alias: String): Boolean = false
+        override fun deleteKey(alias: String) = Unit
+        override fun getOrCreateClientCertificate(alias: String, commonName: String): X509Certificate? = null
+        override fun loadKeyStore(): KeyStore? = null
+
+        override fun savePinnedServerFingerprint(deviceId: String, sha256Hex: String) {
+            pins[deviceId] = sha256Hex
+        }
+
+        override fun getPinnedServerFingerprint(deviceId: String): String? = pins[deviceId]
+
+        override fun removePinnedServerFingerprint(deviceId: String) {
+            removedFingerprints += deviceId
+            pins.remove(deviceId)
         }
     }
 }

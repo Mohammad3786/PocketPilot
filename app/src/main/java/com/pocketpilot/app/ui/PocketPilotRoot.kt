@@ -11,8 +11,13 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +49,9 @@ import com.pocketpilot.core.hid.HidMouseButton
 import com.pocketpilot.core.hid.HidShortcut
 import com.pocketpilot.core.hid.HidSpecialKey
 import com.pocketpilot.core.hid.HidState
+import com.pocketpilot.core.tv.DiscoveredTv
+import com.pocketpilot.core.tv.TvConnectionState
+import com.pocketpilot.core.tv.TvKey
 
 private const val TRANSITION_DURATION_MS = 200
 
@@ -62,8 +70,23 @@ fun PocketPilotRoot(
     onStopHid: () -> Unit,
     onRefreshBondedDevices: () -> Unit,
     onConnectTablet: (BondedHidHost) -> Unit,
-    onConnectSavedTablet: (SavedDevice) -> Unit,
+    onConnectSavedTablet: (SavedDevice, currentRoute: String?) -> Unit,
     onDisconnectTablet: () -> Unit,
+    onStartTvDiscovery: () -> Unit,
+    onStopTvDiscovery: () -> Unit,
+    onAddTvByIpOpenChange: (Boolean) -> Unit,
+    onBeginManualTvPairing: (name: String, host: String) -> Unit,
+    onBeginTvPairing: (DiscoveredTv) -> Unit,
+    onRepairActiveTv: () -> Unit,
+    onSubmitTvPairingCode: (String) -> Unit,
+    onRetryTvPairing: () -> Unit,
+    onCancelTvPairing: () -> Unit,
+    onConnectTv: (SavedDevice, fromDevicePicker: Boolean, currentRoute: String?) -> Unit,
+    onDisconnectTv: () -> Unit,
+    onSendTvKey: (TvKey) -> Unit,
+    onSendTvText: (String) -> Unit,
+    onDismissTvFeedback: () -> Unit,
+    onDismissSnackbar: () -> Unit,
     onRenameDevice: (String, String) -> Unit,
     onForgetDevice: (String) -> Unit,
     onInputModeChange: (TabletInputMode) -> Unit,
@@ -84,7 +107,34 @@ fun PocketPilotRoot(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    val currentRoute = currentDestination?.route
     val haptic = LocalHapticFeedback.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    val navigateToRoute: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    // M1-OBS-03: Surface transient connect hints when user triggers Connect from another tab.
+    LaunchedEffect(uiState.snackbarMessage?.id) {
+        val pending = uiState.snackbarMessage ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = pending.message,
+            actionLabel = pending.actionLabel,
+            withDismissAction = pending.actionLabel == null,
+            duration = SnackbarDuration.Short,
+        )
+        if (result == SnackbarResult.ActionPerformed && pending.targetRoute != null) {
+            navigateToRoute(pending.targetRoute)
+        }
+        onDismissSnackbar()
+    }
 
     // BUG-07: Refresh capabilities and paired devices when returning from system settings.
     var hasResumedOnce by remember { mutableStateOf(false) }
@@ -99,6 +149,7 @@ fun PocketPilotRoot(
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         topBar = {
             TopDeviceBar(
                 selectedDevice = uiState.selectedDevice,
@@ -122,13 +173,7 @@ fun PocketPilotRoot(
                         selected = selected,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            navController.navigate(destination.route) {
-                                popUpTo(navController.graph.findStartDestination().id) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
+                            navigateToRoute(destination.route)
                         },
                         icon = {
                             Icon(
@@ -173,10 +218,15 @@ fun PocketPilotRoot(
             popExitTransition = { fadeOut(animationSpec = tween(TRANSITION_DURATION_MS)) },
         ) {
             composable(PocketPilotDestination.TABLET.route) {
+                val connectedHid = uiState.hidState as? HidState.Connected
+                val tabletDisplayName = connectedHid?.let {
+                    uiState.displayNameFor(it.deviceAddress, it.deviceName)
+                }
                 TabletScreen(
                     capabilityState = uiState.tabletCapability,
                     bluetoothPermissionDenied = uiState.bluetoothPermissionDenied,
                     hidState = uiState.hidState,
+                    connectedDeviceName = tabletDisplayName,
                     bondedDevices = uiState.bondedDevices,
                     tabletInputMode = uiState.tabletInputMode,
                     tabletFeedback = uiState.tabletFeedback,
@@ -205,9 +255,44 @@ fun PocketPilotRoot(
                 )
             }
             composable(PocketPilotDestination.TV.route) {
+                val tvFallbackName = when (val s = uiState.tvConnectionState) {
+                    is TvConnectionState.Connected -> s.deviceName
+                    is TvConnectionState.Reconnecting -> s.deviceName
+                    else -> null
+                }
+                val tvDisplayName = tvFallbackName?.let { fallback ->
+                    uiState.displayNameFor(uiState.activeTvDeviceId.orEmpty(), fallback)
+                }
                 TvScreen(
                     capabilityState = uiState.tvCapability,
+                    tvConnectionState = uiState.tvConnectionState,
+                    tvDeviceStatus = uiState.tvDeviceStatus,
+                    connectedDisplayName = tvDisplayName,
+                    discoveredTvs = uiState.discoveredTvs,
+                    savedTvs = uiState.savedTvs,
+                    isScanning = uiState.isTvScanning,
+                    discoveryError = uiState.tvDiscoveryError,
+                    pairingState = uiState.tvPairingState,
+                    isAddByIpOpen = uiState.isAddTvByIpOpen,
+                    tvFeedback = uiState.tvFeedback,
+                    isSendingText = uiState.isSendingTvText,
+                    textSendSuccessVersion = uiState.tvTextSendSuccessVersion,
                     onRecheck = onRefreshTv,
+                    onStartScan = onStartTvDiscovery,
+                    onStopScan = onStopTvDiscovery,
+                    onOpenAddByIp = { onAddTvByIpOpenChange(true) },
+                    onDismissAddByIp = { onAddTvByIpOpenChange(false) },
+                    onConfirmAddByIp = onBeginManualTvPairing,
+                    onPairTv = onBeginTvPairing,
+                    onRepairTv = onRepairActiveTv,
+                    onSubmitPairingCode = onSubmitTvPairingCode,
+                    onRetryPairing = onRetryTvPairing,
+                    onCancelPairing = onCancelTvPairing,
+                    onConnectSavedTv = { device -> onConnectTv(device, false, currentRoute) },
+                    onDisconnectTv = onDisconnectTv,
+                    onSendKey = onSendTvKey,
+                    onSendText = onSendTvText,
+                    onDismissFeedback = onDismissTvFeedback,
                 )
             }
             composable(PocketPilotDestination.CAST.route) {
@@ -225,9 +310,12 @@ fun PocketPilotRoot(
             savedDevices = uiState.savedDevices,
             selectedDeviceId = uiState.selectedDeviceId,
             connectedTabletAddress = connectedTabletAddress,
+            connectedTvId = uiState.connectedTvDeviceId,
             onSelectDevice = onSelectDevice,
-            onConnectTablet = onConnectSavedTablet,
+            onConnectTablet = { device -> onConnectSavedTablet(device, currentRoute) },
             onDisconnectTablet = onDisconnectTablet,
+            onConnectTv = { device -> onConnectTv(device, true, currentRoute) },
+            onDisconnectTv = onDisconnectTv,
             onRenameDevice = onRenameDevice,
             onForgetDevice = onForgetDevice,
             onDismiss = { onDevicePickerOpenChange(false) },

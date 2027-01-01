@@ -63,9 +63,12 @@ fun DevicePickerSheet(
     savedDevices: List<SavedDevice>,
     selectedDeviceId: String?,
     connectedTabletAddress: String?,
+    connectedTvId: String?,
     onSelectDevice: (String) -> Unit,
     onConnectTablet: (SavedDevice) -> Unit,
     onDisconnectTablet: () -> Unit,
+    onConnectTv: (SavedDevice) -> Unit,
+    onDisconnectTv: () -> Unit,
     onRenameDevice: (String, String) -> Unit,
     onForgetDevice: (String) -> Unit,
     onDismiss: () -> Unit,
@@ -141,8 +144,11 @@ fun DevicePickerSheet(
                 ) {
                     savedDevices.forEach { device ->
                         val isSelected = device.id == selectedDeviceId
-                        val isConnected = device.type == DeviceType.TABLET &&
-                            device.id.equals(connectedTabletAddress, ignoreCase = true)
+                        val isConnected = when (device.type) {
+                            DeviceType.TABLET ->
+                                device.id.equals(connectedTabletAddress, ignoreCase = true)
+                            DeviceType.TV -> device.id == connectedTvId
+                        }
                         val icon = when (device.type) {
                             DeviceType.TABLET -> Icons.Rounded.TabletAndroid
                             DeviceType.TV -> Icons.Rounded.Tv
@@ -251,39 +257,43 @@ fun DevicePickerSheet(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    if (device.type == DeviceType.TABLET) {
-                                        if (isConnected) {
-                                            OutlinedButton(
-                                                onClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    onDisconnectTablet()
-                                                },
-                                                modifier = Modifier
-                                                    .heightIn(min = 48.dp)
-                                                    .semantics { contentDescription = disconnectCd },
-                                                shape = RoundedCornerShape(12.dp),
-                                            ) {
-                                                Text(
-                                                    text = stringResource(R.string.device_action_disconnect),
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                )
-                                            }
-                                        } else {
-                                            FilledTonalButton(
-                                                onClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    onConnectTablet(device)
-                                                },
-                                                modifier = Modifier
-                                                    .heightIn(min = 48.dp)
-                                                    .semantics { contentDescription = connectCd },
-                                                shape = RoundedCornerShape(12.dp),
-                                            ) {
-                                                Text(
-                                                    text = stringResource(R.string.device_action_connect),
-                                                    style = MaterialTheme.typography.labelLarge,
-                                                )
-                                            }
+                                    if (isConnected) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                when (device.type) {
+                                                    DeviceType.TABLET -> onDisconnectTablet()
+                                                    DeviceType.TV -> onDisconnectTv()
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .semantics { contentDescription = disconnectCd },
+                                            shape = RoundedCornerShape(12.dp),
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.device_action_disconnect),
+                                                style = MaterialTheme.typography.labelLarge,
+                                            )
+                                        }
+                                    } else {
+                                        FilledTonalButton(
+                                            onClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                when (device.type) {
+                                                    DeviceType.TABLET -> onConnectTablet(device)
+                                                    DeviceType.TV -> onConnectTv(device)
+                                                }
+                                            },
+                                            modifier = Modifier
+                                                .heightIn(min = 48.dp)
+                                                .semantics { contentDescription = connectCd },
+                                            shape = RoundedCornerShape(12.dp),
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.device_action_connect),
+                                                style = MaterialTheme.typography.labelLarge,
+                                            )
                                         }
                                     }
                                     Spacer(modifier = Modifier.weight(1f))
@@ -363,6 +373,7 @@ fun DevicePickerSheet(
     deviceToForget?.let { target ->
         ForgetDeviceDialog(
             deviceName = target.name,
+            deviceType = target.type,
             onConfirm = {
                 onForgetDevice(target.id)
                 deviceToForget = null
@@ -423,14 +434,19 @@ private fun RenameDeviceDialog(
 @Composable
 private fun ForgetDeviceDialog(
     deviceName: String,
+    deviceType: DeviceType,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val bodyRes = when (deviceType) {
+        DeviceType.TABLET -> R.string.device_forget_body
+        DeviceType.TV -> R.string.device_forget_tv_body
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(text = stringResource(R.string.device_forget_title)) },
         text = {
-            Text(text = stringResource(R.string.device_forget_body, deviceName))
+            Text(text = stringResource(bodyRes, deviceName))
         },
         confirmButton = {
             TextButton(

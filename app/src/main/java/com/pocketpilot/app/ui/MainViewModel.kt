@@ -10,6 +10,7 @@ import com.pocketpilot.core.data.model.SavedDevice
 import com.pocketpilot.core.data.model.ThemeMode
 import com.pocketpilot.core.data.repository.DeviceRepository
 import com.pocketpilot.core.data.repository.SettingsRepository
+import com.pocketpilot.core.data.security.DeviceKeyStore
 import com.pocketpilot.core.hid.BondedHidHost
 import com.pocketpilot.core.hid.HidCapabilityChecker
 import com.pocketpilot.core.hid.HidController
@@ -18,7 +19,15 @@ import com.pocketpilot.core.hid.HidMouseButton
 import com.pocketpilot.core.hid.HidShortcut
 import com.pocketpilot.core.hid.HidSpecialKey
 import com.pocketpilot.core.hid.HidState
+import com.pocketpilot.core.tv.DiscoveredTv
+import com.pocketpilot.core.tv.TvConnectionState
+import com.pocketpilot.core.tv.TvController
+import com.pocketpilot.core.tv.TvDiscovery
+import com.pocketpilot.core.tv.TvKey
 import com.pocketpilot.core.tv.TvNetworkCapabilityChecker
+import com.pocketpilot.core.tv.TvPairingController
+import com.pocketpilot.core.tv.TvPairingState
+import com.pocketpilot.core.tv.protocol.AndroidTvProtocol
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
@@ -43,6 +52,10 @@ class MainViewModel internal constructor(
     private val tvNetworkCapabilityChecker: TvNetworkCapabilityChecker,
     private val castCapabilityChecker: CastCapabilityChecker,
     private val hidController: HidController,
+    private val tvDiscovery: TvDiscovery,
+    private val tvPairingController: TvPairingController,
+    private val tvController: TvController,
+    private val deviceKeyStore: DeviceKeyStore,
     private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
 
@@ -54,6 +67,10 @@ class MainViewModel internal constructor(
         tvNetworkCapabilityChecker: TvNetworkCapabilityChecker,
         castCapabilityChecker: CastCapabilityChecker,
         hidController: HidController,
+        tvDiscovery: TvDiscovery,
+        tvPairingController: TvPairingController,
+        tvController: TvController,
+        deviceKeyStore: DeviceKeyStore,
     ) : this(
         settingsRepository = settingsRepository,
         deviceRepository = deviceRepository,
@@ -61,6 +78,10 @@ class MainViewModel internal constructor(
         tvNetworkCapabilityChecker = tvNetworkCapabilityChecker,
         castCapabilityChecker = castCapabilityChecker,
         hidController = hidController,
+        tvDiscovery = tvDiscovery,
+        tvPairingController = tvPairingController,
+        tvController = tvController,
+        deviceKeyStore = deviceKeyStore,
         ioDispatcher = Dispatchers.IO,
     )
 
@@ -69,12 +90,21 @@ class MainViewModel internal constructor(
 
     private val deviceSaveMutex = Mutex()
     private var lastAutoSavedAddress: String? = null
+    private var lastHandledPairedKey: String? = null
+    private var lastPairingTv: DiscoveredTv? = null
+    private var hasAttemptedAutoReconnect = false
+    private var userDisconnectedTv = false
+    private var snackbarIdCounter = 0L
 
     init {
         observeSettings()
         observeDevices()
         observeHidState()
         observeBondedDevices()
+        observeTvDiscovery()
+        observeTvPairing()
+        observeTvConnection()
+        observeTvDeviceStatus()
         refreshCapabilities()
         refreshBondedDevices()
     }
@@ -103,6 +133,7 @@ class MainViewModel internal constructor(
                             selectedDeviceId = validSelection,
                         )
                     }
+                    maybeAutoReconnectTv()
                 }
         }
     }
@@ -150,6 +181,83 @@ class MainViewModel internal constructor(
         }
     }
 
+    private fun observeTvDiscovery() {
+        viewModelScope.launch {
+            tvDiscovery.discoveredTvs.collect { tvs ->
+                _uiState.update { it.copy(discoveredTvs = tvs) }
+            }
+        }
+        viewModelScope.launch {
+            tvDiscovery.isScanning.collect { scanning ->
+                _uiState.update { it.copy(isTvScanning = scanning) }
+            }
+        }
+        viewModelScope.launch {
+            tvDiscovery.discoveryError.collect { error ->
+                _uiState.update { it.copy(tvDiscoveryError = error) }
+            }
+        }
+    }
+
+    private fun observeTvPairing() {
+        viewModelScope.launch {
+            tvPairingController.pairingState.collect { pairingState ->
+                _uiState.update { it.copy(tvPairingState = pairingState) }
+                if (pairingState is TvPairingState.Paired) {
+                    val tv = pairingState.tv
+                    val key = "${tv.id}@${tv.host}:${tv.port}"
+                    if (lastHandledPairedKey != key) {
+                        lastHandledPairedKey = key
+                        tvDiscovery.stopDiscovery()
+                        persistPairedTvAndConnect(tv)
+                    }
+                } else {
+                    lastHandledPairedKey = null
+                }
+            }
+        }
+    }
+
+    private fun observeTvConnection() {
+        viewModelScope.launch {
+            tvController.connectionState.collect { tvState ->
+                _uiState.update { state ->
+                    val previousState = state.tvConnectionState
+                    val isNewConnection = tvState is TvConnectionState.Connected &&
+                        previousState !is TvConnectionState.Connected
+                    val clearedFeedback = if (isNewConnection && state.tvFeedback?.kind == TvFeedbackKind.ERROR) {
+                        null
+                    } else {
+                        state.tvFeedback
+                    }
+                    val nextActiveId = when {
+                        tvState is TvConnectionState.Disconnected &&
+                            previousState !is TvConnectionState.Disconnected -> null
+                        else -> state.activeTvDeviceId
+                    }
+                    state.copy(
+                        tvConnectionState = tvState,
+                        tvFeedback = clearedFeedback,
+                        activeTvDeviceId = nextActiveId,
+                        selectedDeviceId = if (isNewConnection && state.activeTvDeviceId != null) {
+                            state.activeTvDeviceId
+                        } else {
+                            state.selectedDeviceId
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    private fun observeTvDeviceStatus() {
+        viewModelScope.launch {
+            tvController.deviceStatus.collect { status ->
+                _uiState.update { it.copy(tvDeviceStatus = status) }
+            }
+        }
+    }
+
     private fun persistConnectedTabletIfMissing(
         name: String,
         address: String,
@@ -180,6 +288,75 @@ class MainViewModel internal constructor(
         }
     }
 
+    private fun persistPairedTvAndConnect(tv: DiscoveredTv) {
+        viewModelScope.launch {
+            val savedDevice = deviceSaveMutex.withLock {
+                val existing = try {
+                    deviceRepository.savedDevices
+                        .catch { emit(emptyList()) }
+                        .first()
+                        .firstOrNull { it.id == tv.id }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                }
+
+                // Preserve user-renamed custom name when re-pairing, while updating the IP hint.
+                val device = SavedDevice(
+                    id = tv.id,
+                    name = existing?.name?.ifBlank { null } ?: tv.name.ifBlank { tv.host },
+                    type = DeviceType.TV,
+                    addressHint = tv.host,
+                )
+                try {
+                    deviceRepository.save(device)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // Continue connecting even if metadata save fails unexpectedly.
+                }
+                device
+            }
+
+            userDisconnectedTv = false
+            _uiState.update {
+                it.copy(
+                    activeTvDeviceId = savedDevice.id,
+                    selectedDeviceId = savedDevice.id,
+                    tvFeedback = null,
+                )
+            }
+
+            val result = tvController.connect(savedDevice)
+            if (result.isFailure) {
+                val stateAfter = tvController.connectionState.value
+                if (stateAfter !is TvConnectionState.Error && stateAfter !is TvConnectionState.NeedsPairing) {
+                    setTvFeedback(
+                        kind = TvFeedbackKind.ERROR,
+                        message = mapTvFailure(result.exceptionOrNull(), TV_CONNECT_ERROR_MESSAGE),
+                    )
+                }
+            }
+        }
+    }
+
+    private fun maybeAutoReconnectTv() {
+        if (hasAttemptedAutoReconnect || userDisconnectedTv) return
+        val state = _uiState.value
+        val tvReady = state.tvCapability is CapabilityUiState.Ready &&
+            state.tvCapability.report.support == CapabilitySupport.SUPPORTED
+        if (!tvReady) return
+        if (tvController.connectionState.value !is TvConnectionState.Disconnected) return
+
+        val firstSavedTv = state.savedDevices.firstOrNull { it.type == DeviceType.TV } ?: return
+        hasAttemptedAutoReconnect = true
+        _uiState.update { it.copy(activeTvDeviceId = firstSavedTv.id) }
+        viewModelScope.launch {
+            tvController.connect(firstSavedTv)
+        }
+    }
+
     fun refreshCapabilities() {
         refreshTabletCapability()
         refreshTvCapability()
@@ -206,6 +383,7 @@ class MainViewModel internal constructor(
         viewModelScope.launch {
             val result = runCapabilityCheck { tvNetworkCapabilityChecker.checkWifiAndNsd() }
             _uiState.update { it.copy(tvCapability = result) }
+            maybeAutoReconnectTv()
         }
     }
 
@@ -273,7 +451,10 @@ class MainViewModel internal constructor(
         }
     }
 
-    fun connectSavedTablet(device: SavedDevice) {
+    fun connectSavedTablet(
+        device: SavedDevice,
+        currentRoute: String? = null,
+    ) {
         if (device.type != DeviceType.TABLET) {
             selectDevice(device.id)
             return
@@ -289,20 +470,42 @@ class MainViewModel internal constructor(
                 kind = TabletFeedbackKind.WARNING,
                 message = HID_START_FIRST_MESSAGE,
             )
+            if (currentRoute != null && currentRoute != PocketPilotDestination.TABLET.route) {
+                emitSnackbar(
+                    message = HID_START_FIRST_MESSAGE,
+                    targetRoute = PocketPilotDestination.TABLET.route,
+                    actionLabel = SNACKBAR_ACTION_OPEN_TABLET,
+                )
+            }
             return
         }
         viewModelScope.launch {
             val result = hidController.connect(device.id)
             if (result.isFailure) {
+                val message = mapHidFailure(
+                    throwable = result.exceptionOrNull(),
+                    defaultMessage = HID_CONNECT_ERROR_MESSAGE,
+                )
                 setTabletFeedback(
                     kind = TabletFeedbackKind.ERROR,
-                    message = mapHidFailure(
-                        throwable = result.exceptionOrNull(),
-                        defaultMessage = HID_CONNECT_ERROR_MESSAGE,
-                    ),
+                    message = message,
                 )
+                if (currentRoute != null && currentRoute != PocketPilotDestination.TABLET.route) {
+                    emitSnackbar(
+                        message = message,
+                        targetRoute = PocketPilotDestination.TABLET.route,
+                        actionLabel = SNACKBAR_ACTION_OPEN_TABLET,
+                    )
+                }
             } else {
                 _uiState.update { it.copy(tabletFeedback = null) }
+                if (currentRoute != null && currentRoute != PocketPilotDestination.TABLET.route) {
+                    emitSnackbar(
+                        message = "Connecting to ${device.name}…",
+                        targetRoute = PocketPilotDestination.TABLET.route,
+                        actionLabel = SNACKBAR_ACTION_OPEN_TABLET,
+                    )
+                }
             }
         }
     }
@@ -316,6 +519,245 @@ class MainViewModel internal constructor(
             }
             hidController.disconnect()
         }
+    }
+
+    fun startTvDiscovery() {
+        _uiState.update { it.copy(tvFeedback = null) }
+        tvDiscovery.startDiscovery()
+    }
+
+    fun stopTvDiscovery() {
+        tvDiscovery.stopDiscovery()
+    }
+
+    fun setAddTvByIpOpen(open: Boolean) {
+        _uiState.update { it.copy(isAddTvByIpOpen = open) }
+    }
+
+    fun beginTvPairing(tv: DiscoveredTv) {
+        lastPairingTv = tv
+        tvDiscovery.stopDiscovery()
+        _uiState.update { it.copy(tvFeedback = null) }
+        viewModelScope.launch {
+            val result = tvPairingController.beginPairing(tv)
+            if (result.isFailure && tvPairingController.pairingState.value !is TvPairingState.Failed) {
+                setTvFeedback(
+                    kind = TvFeedbackKind.ERROR,
+                    message = mapTvFailure(result.exceptionOrNull(), TV_PAIRING_START_ERROR_MESSAGE),
+                )
+            }
+        }
+    }
+
+    fun beginManualTvPairing(name: String, host: String) {
+        val parsed = parseManualTvHost(host)
+        if (parsed == null) {
+            setTvFeedback(
+                kind = TvFeedbackKind.ERROR,
+                message = TV_INVALID_HOST_MESSAGE,
+            )
+            return
+        }
+        val (cleanHost, port) = parsed
+        val existing = _uiState.value.savedTvs.firstOrNull {
+            extractHostFromAddressHint(it.addressHint).equals(cleanHost, ignoreCase = true)
+        }
+        val tv = DiscoveredTv(
+            id = existing?.id ?: "manual:$cleanHost",
+            name = name.trim().ifBlank { existing?.name ?: cleanHost },
+            host = cleanHost,
+            port = port,
+        )
+        _uiState.update { it.copy(isAddTvByIpOpen = false) }
+        beginTvPairing(tv)
+    }
+
+    fun repairActiveTv() {
+        val state = _uiState.value
+        val needsPairingName = (state.tvConnectionState as? TvConnectionState.NeedsPairing)?.deviceName
+        val target = state.activeTvDeviceId?.let { id ->
+            state.savedTvs.firstOrNull { it.id == id }
+        } ?: needsPairingName?.let { name ->
+            state.savedTvs.firstOrNull { it.name == name }
+        }
+
+        if (target == null) {
+            startTvDiscovery()
+            return
+        }
+        val host = extractHostFromAddressHint(target.addressHint)
+        if (host.isBlank()) {
+            _uiState.update { it.copy(isAddTvByIpOpen = true) }
+            return
+        }
+        beginTvPairing(
+            DiscoveredTv(
+                id = target.id,
+                name = target.name,
+                host = host,
+                port = AndroidTvProtocol.PAIRING_PORT,
+            ),
+        )
+    }
+
+    fun retryLastTvPairing() {
+        val lastTv = lastPairingTv ?: return
+        beginTvPairing(lastTv)
+    }
+
+    /**
+     * Submits the 6-character hex pairing code shown on the TV.
+     * Security invariant: NEVER logs [code].
+     */
+    fun submitTvPairingCode(code: String) {
+        val cleaned = code.trim().uppercase()
+        if (cleaned.length != AndroidTvProtocol.ENCODING_SYMBOL_LENGTH ||
+            !cleaned.all { it.isHexDigit() }
+        ) {
+            return
+        }
+        viewModelScope.launch {
+            val result = tvPairingController.submitPairingCode(cleaned)
+            if (result.isFailure && tvPairingController.pairingState.value !is TvPairingState.Failed) {
+                setTvFeedback(
+                    kind = TvFeedbackKind.ERROR,
+                    message = TV_PAIRING_VERIFY_ERROR_MESSAGE,
+                )
+            }
+        }
+    }
+
+    fun cancelTvPairing() {
+        tvPairingController.cancelPairing()
+    }
+
+    fun connectTv(
+        device: SavedDevice,
+        fromDevicePicker: Boolean = false,
+        currentRoute: String? = null,
+    ) {
+        if (device.type != DeviceType.TV) {
+            selectDevice(device.id)
+            return
+        }
+        val currentTvState = tvController.connectionState.value
+        if (currentTvState is TvConnectionState.Connected &&
+            _uiState.value.activeTvDeviceId == device.id
+        ) {
+            selectDevice(device.id)
+            return
+        }
+
+        userDisconnectedTv = false
+        hasAttemptedAutoReconnect = true
+        _uiState.update {
+            it.copy(
+                activeTvDeviceId = device.id,
+                selectedDeviceId = device.id,
+                isDevicePickerOpen = false,
+                tvFeedback = null,
+            )
+        }
+
+        if (fromDevicePicker && currentRoute != null && currentRoute != PocketPilotDestination.TV.route) {
+            emitSnackbar(
+                message = "Connecting to ${device.name}…",
+                targetRoute = PocketPilotDestination.TV.route,
+                actionLabel = SNACKBAR_ACTION_OPEN_TV,
+            )
+        }
+
+        viewModelScope.launch {
+            val result = tvController.connect(device)
+            if (result.isFailure) {
+                val stateAfter = tvController.connectionState.value
+                if (stateAfter !is TvConnectionState.Error && stateAfter !is TvConnectionState.NeedsPairing) {
+                    val message = mapTvFailure(result.exceptionOrNull(), TV_CONNECT_ERROR_MESSAGE)
+                    setTvFeedback(kind = TvFeedbackKind.ERROR, message = message)
+                }
+            }
+        }
+    }
+
+    fun disconnectTv() {
+        userDisconnectedTv = true
+        _uiState.update { it.copy(tvFeedback = null) }
+        viewModelScope.launch {
+            tvController.disconnect()
+        }
+    }
+
+    fun sendTvKey(key: TvKey) {
+        viewModelScope.launch {
+            try {
+                val result = tvController.sendKey(key)
+                if (result.isSuccess) {
+                    if (_uiState.value.tvFeedback?.kind == TvFeedbackKind.ERROR) {
+                        _uiState.update { it.copy(tvFeedback = null) }
+                    }
+                } else {
+                    setTvFeedback(
+                        kind = TvFeedbackKind.ERROR,
+                        message = mapTvFailure(result.exceptionOrNull(), TV_SEND_KEY_ERROR_MESSAGE),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                setTvFeedback(
+                    kind = TvFeedbackKind.ERROR,
+                    message = TV_SEND_KEY_ERROR_MESSAGE,
+                )
+            }
+        }
+    }
+
+    /**
+     * Sends text to the connected TV. NEVER logs [text].
+     * Advances [MainUiState.tvTextSendSuccessVersion] only when [TvController.sendText] succeeds.
+     */
+    fun sendTvText(text: String) {
+        if (text.isEmpty() || _uiState.value.isSendingTvText) return
+        _uiState.update { it.copy(isSendingTvText = true) }
+        viewModelScope.launch {
+            try {
+                val result = tvController.sendText(text)
+                if (result.isSuccess) {
+                    _uiState.update { state ->
+                        state.copy(
+                            tvTextSendSuccessVersion = state.tvTextSendSuccessVersion + 1,
+                            tvFeedback = if (state.tvFeedback?.kind == TvFeedbackKind.ERROR) {
+                                null
+                            } else {
+                                state.tvFeedback
+                            },
+                        )
+                    }
+                } else {
+                    setTvFeedback(
+                        kind = TvFeedbackKind.ERROR,
+                        message = mapTvFailure(result.exceptionOrNull(), TV_SEND_TEXT_ERROR_MESSAGE),
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                setTvFeedback(
+                    kind = TvFeedbackKind.ERROR,
+                    message = TV_SEND_TEXT_ERROR_MESSAGE,
+                )
+            } finally {
+                _uiState.update { it.copy(isSendingTvText = false) }
+            }
+        }
+    }
+
+    fun dismissTvFeedback() {
+        _uiState.update { it.copy(tvFeedback = null) }
+    }
+
+    fun dismissSnackbar() {
+        _uiState.update { it.copy(snackbarMessage = null) }
     }
 
     fun renameDevice(id: String, newName: String) {
@@ -336,9 +778,22 @@ class MainViewModel internal constructor(
     }
 
     fun forgetDevice(id: String) {
+        val state = _uiState.value
+        val wasActiveTv = state.activeTvDeviceId == id &&
+            state.tvConnectionState !is TvConnectionState.Disconnected
         viewModelScope.launch {
             try {
                 deviceRepository.remove(id)
+                try {
+                    deviceKeyStore.removePinnedServerFingerprint(id)
+                } catch (_: Exception) {
+                    // Best-effort pin removal; device metadata is already removed.
+                }
+                if (wasActiveTv) {
+                    userDisconnectedTv = true
+                    _uiState.update { it.copy(activeTvDeviceId = null, tvFeedback = null) }
+                    tvController.disconnect()
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -525,6 +980,7 @@ class MainViewModel internal constructor(
 
     override fun onCleared() {
         hidController.stop()
+        tvDiscovery.stopDiscovery()
         super.onCleared()
     }
 
@@ -547,6 +1003,30 @@ class MainViewModel internal constructor(
     private fun setTabletFeedback(kind: TabletFeedbackKind, message: String) {
         _uiState.update {
             it.copy(tabletFeedback = TabletFeedback(kind = kind, message = message))
+        }
+    }
+
+    private fun setTvFeedback(kind: TvFeedbackKind, message: String) {
+        _uiState.update {
+            it.copy(tvFeedback = TvFeedback(kind = kind, message = message))
+        }
+    }
+
+    private fun emitSnackbar(
+        message: String,
+        targetRoute: String? = null,
+        actionLabel: String? = null,
+    ) {
+        val nextId = ++snackbarIdCounter
+        _uiState.update {
+            it.copy(
+                snackbarMessage = TransientMessage(
+                    id = nextId,
+                    message = message,
+                    targetRoute = targetRoute,
+                    actionLabel = actionLabel,
+                ),
+            )
         }
     }
 
@@ -576,6 +1056,20 @@ class MainViewModel internal constructor(
         }
     }
 
+    private fun mapTvFailure(
+        throwable: Throwable?,
+        defaultMessage: String,
+    ): String {
+        return when (throwable) {
+            is IllegalStateException -> TV_NOT_CONNECTED_ERROR_MESSAGE
+            is IllegalArgumentException -> TV_INVALID_INPUT_ERROR_MESSAGE
+            else -> defaultMessage
+        }
+    }
+
+    private fun Char.isHexDigit(): Boolean =
+        this in '0'..'9' || this in 'A'..'F' || this in 'a'..'f'
+
     companion object {
         const val DEFAULT_ERROR_REASON =
             "Could not complete the capability check because of an unexpected system error."
@@ -604,9 +1098,75 @@ class MainViewModel internal constructor(
         const val DEVICE_FORGET_ERROR_MESSAGE =
             "Could not remove that device right now. Please try again."
 
+        const val TV_INVALID_HOST_MESSAGE =
+            "Enter a valid TV IP address or hostname with no spaces."
+        const val TV_CONNECT_ERROR_MESSAGE =
+            "Could not connect to the TV. Check that it is powered on and on the same Wi-Fi."
+        const val TV_NOT_CONNECTED_ERROR_MESSAGE =
+            "The TV is not connected right now. Reconnect and try again."
+        const val TV_INVALID_INPUT_ERROR_MESSAGE =
+            "That input could not be sent to the TV. Try simpler text and resend."
+        const val TV_SEND_KEY_ERROR_MESSAGE =
+            "Could not send that button to the TV. Check the Wi-Fi connection and try again."
+        const val TV_SEND_TEXT_ERROR_MESSAGE =
+            "Could not send text to the TV. Check that a text box is open on the TV and try again."
+        const val TV_PAIRING_START_ERROR_MESSAGE =
+            "Could not start pairing with that TV. Check its IP address and Wi-Fi connection."
+        const val TV_PAIRING_VERIFY_ERROR_MESSAGE =
+            "Could not verify the pairing code. Check the 6-character code on your TV and try again."
+
+        const val SNACKBAR_ACTION_OPEN_TABLET = "Open Tablet"
+        const val SNACKBAR_ACTION_OPEN_TV = "Open TV"
+
         internal fun buildSkippedCharactersMessage(skippedCount: Int): String {
             val noun = if (skippedCount == 1) "character was" else "characters were"
             return "Sent supported text. $skippedCount unsupported non-ASCII $noun skipped."
+        }
+
+        internal fun parseManualTvHost(raw: String): Pair<String, Int>? {
+            val trimmed = raw.trim()
+            if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return null
+
+            if (trimmed.startsWith("[")) {
+                val closeIdx = trimmed.indexOf(']')
+                if (closeIdx <= 1) return null
+                val host = trimmed.substring(1, closeIdx)
+                val remainder = trimmed.substring(closeIdx + 1)
+                val port = when {
+                    remainder.isEmpty() -> AndroidTvProtocol.PAIRING_PORT
+                    remainder.startsWith(":") -> {
+                        remainder.substring(1).toIntOrNull()?.takeIf { it in 1..65535 } ?: return null
+                    }
+                    else -> return null
+                }
+                return host to port
+            }
+
+            val firstColon = trimmed.indexOf(':')
+            val lastColon = trimmed.lastIndexOf(':')
+            return if (firstColon != -1 && firstColon == lastColon) {
+                val host = trimmed.substring(0, firstColon)
+                val port = trimmed.substring(firstColon + 1).toIntOrNull()?.takeIf { it in 1..65535 }
+                    ?: return null
+                if (host.isBlank()) null else host to port
+            } else {
+                trimmed to AndroidTvProtocol.PAIRING_PORT
+            }
+        }
+
+        internal fun extractHostFromAddressHint(addressHint: String): String {
+            val trimmed = addressHint.trim()
+            if (trimmed.startsWith("[")) {
+                val closeIdx = trimmed.indexOf(']')
+                if (closeIdx > 1) return trimmed.substring(1, closeIdx)
+            }
+            val firstColon = trimmed.indexOf(':')
+            val lastColon = trimmed.lastIndexOf(':')
+            return if (firstColon != -1 && firstColon == lastColon) {
+                trimmed.substring(0, firstColon)
+            } else {
+                trimmed
+            }
         }
     }
 }
