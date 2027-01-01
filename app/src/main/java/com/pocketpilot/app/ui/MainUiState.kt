@@ -1,10 +1,15 @@
 package com.pocketpilot.app.ui
 
 import androidx.compose.runtime.Immutable
+import com.pocketpilot.core.data.model.DeviceType
 import com.pocketpilot.core.data.model.SavedDevice
 import com.pocketpilot.core.data.model.ThemeMode
 import com.pocketpilot.core.hid.BondedHidHost
 import com.pocketpilot.core.hid.HidState
+import com.pocketpilot.core.tv.DiscoveredTv
+import com.pocketpilot.core.tv.TvConnectionState
+import com.pocketpilot.core.tv.TvDeviceStatus
+import com.pocketpilot.core.tv.TvPairingState
 
 enum class TabletInputMode {
     KEYBOARD,
@@ -20,6 +25,25 @@ enum class TabletFeedbackKind {
 data class TabletFeedback(
     val kind: TabletFeedbackKind,
     val message: String,
+)
+
+enum class TvFeedbackKind {
+    WARNING,
+    ERROR,
+}
+
+@Immutable
+data class TvFeedback(
+    val kind: TvFeedbackKind,
+    val message: String,
+)
+
+@Immutable
+data class TransientMessage(
+    val id: Long,
+    val message: String,
+    val targetRoute: String? = null,
+    val actionLabel: String? = null,
 )
 
 @Immutable
@@ -40,7 +64,36 @@ data class MainUiState(
     val isDragLocked: Boolean = false,
     val isSendingText: Boolean = false,
     val textSendSuccessVersion: Int = 0,
+    val discoveredTvs: List<DiscoveredTv> = emptyList(),
+    val isTvScanning: Boolean = false,
+    val tvDiscoveryError: String? = null,
+    val tvPairingState: TvPairingState = TvPairingState.Idle,
+    val isAddTvByIpOpen: Boolean = false,
+    val tvConnectionState: TvConnectionState = TvConnectionState.Disconnected,
+    val tvDeviceStatus: TvDeviceStatus = TvDeviceStatus(),
+    val activeTvDeviceId: String? = null,
+    val tvFeedback: TvFeedback? = null,
+    val isSendingTvText: Boolean = false,
+    val tvTextSendSuccessVersion: Int = 0,
+    val snackbarMessage: TransientMessage? = null,
 ) {
     val selectedDevice: SavedDevice?
         get() = savedDevices.firstOrNull { it.id == selectedDeviceId }
+
+    val savedTvs: List<SavedDevice>
+        get() = savedDevices.filter { it.type == DeviceType.TV }
+
+    val connectedTvDeviceId: String?
+        get() = if (tvConnectionState is TvConnectionState.Connected) activeTvDeviceId else null
+
+    /**
+     * Resolves a user-renamed display name from [savedDevices] matching [address] (case-insensitive),
+     * falling back to [fallback] if the device is not saved or its stored name is blank.
+     */
+    fun displayNameFor(address: String, fallback: String): String {
+        if (address.isBlank()) return fallback
+        val matched = savedDevices.firstOrNull { it.id.equals(address, ignoreCase = true) }
+            ?: return fallback
+        return matched.name.ifBlank { fallback }
+    }
 }

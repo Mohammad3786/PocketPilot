@@ -82,6 +82,7 @@ fun TabletScreen(
     capabilityState: CapabilityUiState,
     bluetoothPermissionDenied: Boolean,
     hidState: HidState,
+    connectedDeviceName: String?,
     bondedDevices: List<BondedHidHost>,
     tabletInputMode: TabletInputMode,
     tabletFeedback: TabletFeedback?,
@@ -211,7 +212,7 @@ fun TabletScreen(
 
         if (hidState is HidState.Connected) {
             ConnectedTabletBanner(
-                deviceName = hidState.deviceName,
+                deviceName = connectedDeviceName ?: hidState.deviceName,
                 onDisconnect = onDisconnectTablet,
             )
 

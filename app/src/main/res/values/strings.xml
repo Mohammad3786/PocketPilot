@@ -8,7 +8,7 @@
     <string name="tab_tv">TV</string>
     <string name="tab_cast">Cast</string>
     <string name="tab_tablet_cd">Tablet tab, Bluetooth keyboard and touchpad</string>
-    <string name="tab_tv_cd">TV tab, Wi-Fi and discovery capability check</string>
+    <string name="tab_tv_cd">TV tab, Wi-Fi pairing, remote control, and text entry</string>
     <string name="tab_cast_cd">Cast tab, local network readiness check</string>
 
     <!-- Top device bar -->
@@ -20,7 +20,7 @@
     <string name="device_sheet_title">Saved devices</string>
     <string name="device_sheet_subtitle">Local-only metadata stored on this phone. Pairing keys live in Android Keystore.</string>
     <string name="device_sheet_empty_title">No saved devices yet</string>
-    <string name="device_sheet_empty_body">Connect a paired Bluetooth tablet from the Tablet tab to save it here. Android TV Wi-Fi pairing unlocks in Milestone 2.</string>
+    <string name="device_sheet_empty_body">Connect a paired Bluetooth tablet from the Tablet tab or pair an Android TV on the TV tab to save it here.</string>
     <string name="device_type_tablet">Tablet</string>
     <string name="device_type_tv">Android TV</string>
     <string name="device_selected_cd">Selected</string>
@@ -37,6 +37,7 @@
     <string name="device_rename_error_blank">Enter a name to save.</string>
     <string name="device_forget_title">Forget device?</string>
     <string name="device_forget_body">Remove %1$s from PocketPilot\'s saved list. To fully unpair it, also remove it in your phone\'s Bluetooth settings.</string>
+    <string name="device_forget_tv_body">Remove %1$s and its saved security pin from PocketPilot. You can pair it again anytime on the TV tab.</string>
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_dismiss">Dismiss</string>
@@ -68,8 +69,9 @@
     <string name="capability_unexpected_error_reason">Could not complete the capability check because of an unexpected system error.</string>
     <string name="capability_unexpected_error_next_step">Tap Re-check to try again. If this keeps happening, check your phone settings and restart the app.</string>
     <string name="capability_status_cd">%1$s status: %2$s</string>
-    <string name="capability_m0_section_label">Milestone 0 · Hardware check</string>
-    <string name="tablet_m1_section_label">Milestone 1 · Bluetooth HID</string>
+    <string name="capability_m0_section_label">Hardware check</string>
+    <string name="tablet_m1_section_label">Bluetooth HID</string>
+    <string name="tv_m2_section_label">Wi-Fi · Android TV Remote</string>
 
     <!-- Tablet screen -->
     <string name="tablet_header_title">Tablet control</string>
@@ -154,19 +156,98 @@
 
     <!-- TV screen -->
     <string name="tv_header_title">TV control</string>
-    <string name="tv_header_subtitle">Checks Wi-Fi and local network discovery for Android TV and Google TV.</string>
+    <string name="tv_header_subtitle">Pair and control Android TV or Google TV over your local Wi-Fi.</string>
     <string name="tv_check_title">Wi-Fi &amp; TV discovery</string>
-    <string name="tv_empty_title">Remote &amp; typing unlock in Milestone 2</string>
-    <string name="tv_empty_body">Milestone 0 verifies local Wi-Fi readiness only. Controls stay hidden until Milestone 2 adds secure TV pairing, remote buttons, and phone-to-TV text entry.</string>
-    <string name="tv_empty_milestone">Milestone 2 · F3 Remote, F4 Typing &amp; F7 Pairing</string>
+    <string name="tv_card_title">Android TV connection</string>
+    <string name="tv_status_cd">Android TV status: %1$s</string>
+    <string name="tv_badge_disconnected">Disconnected</string>
+    <string name="tv_badge_connecting">Connecting</string>
+    <string name="tv_badge_connected">Connected</string>
+    <string name="tv_badge_reconnecting">Reconnecting</string>
+    <string name="tv_badge_needs_pairing">Needs pairing</string>
+    <string name="tv_badge_error">Error</string>
+    <string name="tv_disconnected_reason">No TV is connected right now.</string>
+    <string name="tv_disconnected_next_step">Scan for TVs on your Wi-Fi, add one by IP address, or tap Connect on a saved TV below.</string>
+    <string name="tv_connecting_message">Connecting securely to %1$s…</string>
+    <string name="tv_reconnecting_message">Reconnecting to %1$s (attempt %2$d)…</string>
+    <string name="tv_reconnecting_hint">Controls are paused while reconnecting to the TV.</string>
+    <string name="tv_needs_pairing_next_step">Tap Re-pair to enter a fresh 6-character code shown on your TV.</string>
+    <string name="tv_connected_subtitle">Connected via Wi-Fi · Encrypted</string>
+    <string name="tv_power_on">On</string>
+    <string name="tv_power_standby">Standby</string>
+    <string name="tv_action_scan">Scan for TVs</string>
+    <string name="tv_action_stop_scan">Stop scan</string>
+    <string name="tv_action_add_ip">Add TV by IP</string>
+    <string name="tv_action_pair">Pair</string>
+    <string name="tv_action_repair">Re-pair</string>
+    <string name="tv_action_connect">Connect</string>
+    <string name="tv_action_disconnect">Disconnect</string>
+    <string name="tv_action_try_again">Try again</string>
+    <string name="tv_action_pair_cd">Pair with %1$s</string>
+    <string name="tv_action_connect_cd">Connect to %1$s</string>
+    <string name="tv_discovered_title">Nearby TVs</string>
+    <string name="tv_discovered_scanning">Scanning your local Wi-Fi for Android TVs…</string>
+    <string name="tv_discovered_empty">No TVs found yet. Make sure your TV is awake on the same Wi-Fi, or tap Add TV by IP.</string>
+    <string name="tv_discovered_saved_badge">Saved</string>
+    <string name="tv_saved_title">Saved TVs</string>
+
+    <!-- TV pairing dialog -->
+    <string name="tv_pairing_title">Pair Android TV</string>
+    <string name="tv_pairing_connecting">Starting secure pairing with %1$s…</string>
+    <string name="tv_pairing_verifying">Verifying pairing code with %1$s…</string>
+    <string name="tv_pairing_code_instructions">Enter the 6-character code shown on %1$s (%2$s).</string>
+    <string name="tv_pairing_code_label">Pairing code</string>
+    <string name="tv_pairing_code_placeholder">A1B2C3</string>
+    <string name="tv_pairing_code_hint">%1$d/6 hex characters (0–9, A–F)</string>
+    <string name="tv_pairing_code_cd">6-character hexadecimal pairing code shown on your TV</string>
+    <string name="tv_pairing_failed_title">Pairing failed</string>
+
+    <!-- Add TV by IP dialog -->
+    <string name="tv_add_ip_title">Add TV by IP</string>
+    <string name="tv_add_ip_body">Use this if your Wi-Fi blocks automatic TV discovery. On your TV, open Settings → Network &amp; Internet → Wi-Fi to find its IP address.</string>
+    <string name="tv_add_ip_host_label">IP address or hostname</string>
+    <string name="tv_add_ip_host_placeholder">192.168.1.50</string>
+    <string name="tv_add_ip_host_error">Enter a valid IP address or hostname with no spaces.</string>
+    <string name="tv_add_ip_name_label">TV name (optional)</string>
+    <string name="tv_add_ip_name_placeholder">Living Room TV</string>
+
+    <!-- F3 TV Remote panel -->
+    <string name="tv_remote_title">Remote</string>
+    <string name="tv_remote_volume_readout">Vol %1$d/%2$d</string>
+    <string name="tv_remote_volume_level">Vol %1$d</string>
+    <string name="tv_remote_muted">Muted</string>
+    <string name="tv_remote_ok">OK</string>
+    <string name="tv_remote_ok_cd">OK, select</string>
+    <string name="tv_remote_up_cd">Navigate up</string>
+    <string name="tv_remote_down_cd">Navigate down</string>
+    <string name="tv_remote_left_cd">Navigate left</string>
+    <string name="tv_remote_right_cd">Navigate right</string>
+    <string name="tv_remote_back">Back</string>
+    <string name="tv_remote_home">Home</string>
+    <string name="tv_remote_power">Power</string>
+    <string name="tv_remote_vol_down">Vol −</string>
+    <string name="tv_remote_vol_down_cd">Volume down</string>
+    <string name="tv_remote_mute">Mute</string>
+    <string name="tv_remote_vol_up">Vol +</string>
+    <string name="tv_remote_vol_up_cd">Volume up</string>
+
+    <!-- F4 TV Typing panel -->
+    <string name="tv_typing_title">Type to TV</string>
+    <string name="tv_typing_field_active">Text box active on TV</string>
+    <string name="tv_typing_label">Type to send to TV</string>
+    <string name="tv_typing_placeholder">Search movies, paste a link, or enter text…</string>
+    <string name="tv_typing_send">Send</string>
+    <string name="tv_typing_sending">Sending…</string>
+    <string name="tv_typing_enter">Enter</string>
+    <string name="tv_typing_backspace">Backspace</string>
 
     <!-- Cast screen -->
     <string name="cast_header_title">Cast &amp; mirror</string>
     <string name="cast_header_subtitle">Checks local network readiness for casting photos, videos, and music from this phone.</string>
     <string name="cast_check_title">Local network cast readiness</string>
-    <string name="cast_empty_title">Media casting unlocks in Milestone 3</string>
-    <string name="cast_empty_body">Milestone 0 checks whether this phone is on a local network suitable for casting. Milestone 3 adds local photo, video, and audio casting plus the one-tap system screen-mirroring shortcut.</string>
-    <string name="cast_empty_milestone">Milestone 3 · F5 Local Media &amp; F6 Mirroring</string>
+    <string name="cast_empty_title">Cast unlocks in Milestone 3</string>
+    <string name="cast_empty_body">This checks whether your phone is on a local network suitable for casting. Milestone 3 adds local photo, video, and audio casting plus the one-tap system screen-mirroring shortcut.</string>
+    <string name="cast_empty_milestone">Milestone 3 · Local Media &amp; Mirroring</string>
     <string name="cast_drm_note_title">About streaming apps</string>
     <string name="cast_drm_note_body">Many streaming apps block screen mirroring; use that app\'s own Cast button.</string>
 </resources>
